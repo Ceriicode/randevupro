@@ -225,6 +225,106 @@ export function normalizeTRPhone(phone = '') {
   return digits;
 }
 
+/**
+ * Ad Soyad: yalnızca Türkçe harfler ve boşluk + otomatik Türkçe BÜYÜK HARF
+ */
+export function formatTRNameInput(val = '') {
+  return String(val)
+    .replace(/[^a-zA-ZçÇğĞıİöÖşŞüÜ\s]/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .toLocaleUpperCase('tr-TR');
+}
+
+/**
+ * Telefon: yalnızca rakam, otomatik 0532-941-61-19 biçimi (max 11 rakam)
+ */
+export function formatTRPhoneInput(val = '') {
+  let digits = String(val).replace(/\D/g, '');
+  if (digits.startsWith('90') && digits.length > 10) digits = '0' + digits.slice(2);
+  if (digits.length > 0 && digits[0] === '5') digits = '0' + digits;
+  digits = digits.slice(0, 11);
+
+  const p1 = digits.slice(0, 4);
+  const p2 = digits.slice(4, 7);
+  const p3 = digits.slice(7, 9);
+  const p4 = digits.slice(9, 11);
+  return [p1, p2, p3, p4].filter(Boolean).join('-');
+}
+
+export function bindNameAndPhoneInputs(nameEl, phoneEl) {
+  if (nameEl) {
+    nameEl.addEventListener('input', () => {
+      const pos = nameEl.selectionStart;
+      const formatted = formatTRNameInput(nameEl.value);
+      if (nameEl.value !== formatted) {
+        nameEl.value = formatted;
+        if (pos !== null) nameEl.setSelectionRange(Math.min(pos, formatted.length), Math.min(pos, formatted.length));
+      }
+    });
+  }
+  if (phoneEl) {
+    phoneEl.setAttribute('inputmode', 'numeric');
+    phoneEl.setAttribute('maxlength', '14');
+    phoneEl.addEventListener('input', () => {
+      phoneEl.value = formatTRPhoneInput(phoneEl.value);
+    });
+  }
+}
+
+/**
+ * Google Maps linkinden veya "41.0734, 28.2468" metninden { lat, lng } çıkarır
+ */
+export function parseCoords(raw = '') {
+  const str = String(raw || '').trim();
+  if (!str) return null;
+  const atMatch = str.match(/@(-?\d+\.\d+),(-?\d+\.\d+)/);
+  if (atMatch) return { lat: Number(atMatch[1]), lng: Number(atMatch[2]) };
+  const plainMatch = str.match(/(-?\d+\.\d+)\s*[,;\s]\s*(-?\d+\.\d+)/);
+  if (plainMatch) return { lat: Number(plainMatch[1]), lng: Number(plainMatch[2]) };
+  return null;
+}
+
+/**
+ * Google Maps, Yandex Navigasyon ve Apple Haritalar ücretsiz yol tarifi linkleri
+ */
+export function buildNavigationLinks(business) {
+  const lat = business?.location?.lat;
+  const lng = business?.location?.lng;
+  const hasCoords = Number.isFinite(Number(lat)) && Number.isFinite(Number(lng)) && lat !== '' && lng !== '' && lat !== null && lng !== null;
+  const query = encodeURIComponent(`${business?.name || ''} ${business?.address || 'Silivri'}`.trim());
+
+  if (hasCoords) {
+    const la = Number(lat);
+    const ln = Number(lng);
+    return {
+      hasCoords: true,
+      google: `https://www.google.com/maps/dir/?api=1&destination=${la},${ln}`,
+      yandex: `https://yandex.com.tr/maps/?rtext=~${la},${ln}&rtt=auto`,
+      apple: `https://maps.apple.com/?daddr=${la},${ln}`
+    };
+  }
+  return {
+    hasCoords: false,
+    google: `https://www.google.com/maps/search/?api=1&query=${query}`,
+    yandex: `https://yandex.com.tr/maps/?text=${query}`,
+    apple: `https://maps.apple.com/?q=${query}`
+  };
+}
+
+export function requestBrowserGPS() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      reject(new Error('Tarayıcınız konum özelliğini desteklemiyor.'));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      pos => resolve({ lat: Number(pos.coords.latitude.toFixed(6)), lng: Number(pos.coords.longitude.toFixed(6)) }),
+      () => reject(new Error('Konum izni alınamadı. Tarayıcı konum iznini açıp tekrar deneyin.')),
+      { enableHighAccuracy: true, timeout: 10000 }
+    );
+  });
+}
+
 export function buildWhatsAppUrl(phone, message) {
   const normalized = normalizeTRPhone(phone);
   const encoded = encodeURIComponent(message);

@@ -1,7 +1,7 @@
 // Serbest İşletme Oluşturucu & Tam Düzenleyici
 // Kalıba bağlı kalmadan tek tek hizmet, özel müşteri alanı, personel, saat ve görünüm ekleme.
 import { SECTORS } from './templates.js';
-import { escapeHtml, slugify, formatServiceDuration, formatServicePrice, serviceSlotMinutes, showToast } from './utils.js';
+import { escapeHtml, slugify, formatServiceDuration, formatServicePrice, serviceSlotMinutes, parseCoords, requestBrowserGPS, showToast } from './utils.js';
 import { getBranding, renderBrandingEditor } from './branding-ui.js';
 import { icon } from './icons.js';
 
@@ -194,6 +194,9 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
     tagline: initialBusiness?.tagline || '',
     phone: initialBusiness?.phone || '',
     address: initialBusiness?.address || '',
+    locationText: (initialBusiness?.location?.lat && initialBusiness?.location?.lng)
+      ? `${initialBusiness.location.lat}, ${initialBusiness.location.lng}`
+      : '',
     pin: initialBusiness?.pin || '1234',
     active: initialBusiness ? initialBusiness.active !== false : true,
     showPrices: initialBusiness ? initialBusiness.showPrices !== false : true,
@@ -227,6 +230,7 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
     if (container.querySelector('#fe-pin')) draft.pin = val('fe-pin').trim() || '1234';
     if (container.querySelector('#fe-tagline')) draft.tagline = val('fe-tagline').trim();
     if (container.querySelector('#fe-address')) draft.address = val('fe-address').trim();
+    if (container.querySelector('#fe-location')) draft.locationText = val('fe-location').trim();
     if (container.querySelector('#fe-start')) draft.workHours.start = val('fe-start');
     if (container.querySelector('#fe-end')) draft.workHours.end = val('fe-end');
     if (container.querySelector('#fe-bstart')) draft.workHours.breakStart = val('fe-bstart');
@@ -294,6 +298,13 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
           <div class="form-group">
             <label>Adres</label>
             <input id="fe-address" class="input" value="${escapeHtml(draft.address)}" placeholder="Örn: Silivri Merkez / Sanayi Sitesi..." />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>İşyeri Konumu — Google / Yandex / Apple Yol Tarifi (Opsiyonel)</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input id="fe-location" class="input" style="flex:1;min-width:210px;" value="${escapeHtml(draft.locationText)}" placeholder="Enlem, Boylam (41.0734, 28.2468) veya Google Maps linki" />
+            <button type="button" id="fe-gps-btn" class="btn btn-secondary btn-sm">${icon('mapPin', 14)} Şu Anki Konumu Al (GPS)</button>
           </div>
         </div>
 
@@ -439,6 +450,26 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
     const cancelBtn = container.querySelector('#fe-cancel');
     if (cancelBtn && onCancel) cancelBtn.addEventListener('click', onCancel);
 
+    const gpsBtn = container.querySelector('#fe-gps-btn');
+    if (gpsBtn) {
+      gpsBtn.addEventListener('click', async () => {
+        gpsBtn.disabled = true;
+        gpsBtn.textContent = 'Konum alınıyor...';
+        try {
+          const coords = await requestBrowserGPS();
+          draft.locationText = `${coords.lat}, ${coords.lng}`;
+          const locInput = container.querySelector('#fe-location');
+          if (locInput) locInput.value = draft.locationText;
+          showToast('GPS konumu alındı!');
+        } catch (err) {
+          showToast(err.message, 'error');
+        } finally {
+          gpsBtn.disabled = false;
+          gpsBtn.innerHTML = `${icon('mapPin', 14)} Şu Anki Konumu Al (GPS)`;
+        }
+      });
+    }
+
     // Opsiyonel başlangıç doldurucu
     container.querySelectorAll('[data-prefill]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -522,14 +553,19 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
         finalSlug += '-' + Math.random().toString(36).slice(2, 5);
       }
 
+      const parsedLoc = parseCoords(draft.locationText);
       const finalBiz = {
         ...draft,
         slug: finalSlug,
         sectorName: draft.sectorName || 'Özel İşletme',
         tagline: draft.tagline || draft.sectorName || 'Online Randevu',
         address: draft.address || 'Silivri / İstanbul',
-        mapsUrl: `https://maps.google.com/?q=${encodeURIComponent(draft.name + ' ' + (draft.address || 'Silivri'))}`
+        location: parsedLoc || null,
+        mapsUrl: parsedLoc
+          ? `https://www.google.com/maps/dir/?api=1&destination=${parsedLoc.lat},${parsedLoc.lng}`
+          : `https://maps.google.com/?q=${encodeURIComponent(draft.name + ' ' + (draft.address || 'Silivri'))}`
       };
+      delete finalBiz.locationText;
 
       await onSave(finalBiz);
     });

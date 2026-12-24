@@ -39,6 +39,12 @@ import {
   buildConfirmedWhatsApp,
   buildWhatsAppUrl,
   openWhatsAppSafe,
+  bindNameAndPhoneInputs,
+  formatTRNameInput,
+  formatTRPhoneInput,
+  parseCoords,
+  buildNavigationLinks,
+  requestBrowserGPS,
   downloadICS,
   showToast
 } from './utils.js';
@@ -528,6 +534,8 @@ async function renderBooking(slug, reloadBusy = true) {
     state.booking.selectedTime = null;
   }
 
+  const navLinks = buildNavigationLinks(business);
+
   appEl.innerHTML = `
     <div class="biz-hero ${br.banner ? 'has-banner' : ''}" ${br.banner ? `style="background-image:url('${escapeHtml(br.banner)}');"` : ''}>
       <div class="biz-hero-inner">
@@ -543,9 +551,14 @@ async function renderBooking(slug, reloadBusy = true) {
           </div>
         </div>
         <div class="biz-hero-chips">
-          ${business.address ? `<a href="${escapeHtml(business.mapsUrl || '#')}" target="_blank" class="hero-chip">${icon('mapPin', 14)} ${escapeHtml(business.address)}</a>` : ''}
+          ${business.address ? `<span class="hero-chip">${icon('mapPin', 14)} ${escapeHtml(business.address)}</span>` : ''}
           ${business.phone ? `<a href="tel:${escapeHtml(business.phone)}" class="hero-chip">${icon('phone', 14)} ${escapeHtml(business.phone)}</a>` : ''}
           <span class="hero-chip">${icon('clock', 14)} ${business.workHours.start} – ${business.workHours.end}</span>
+        </div>
+        <div class="biz-hero-chips" style="margin-top:10px;">
+          <a href="${navLinks.google}" target="_blank" rel="noopener" class="hero-chip" style="background:rgba(255,255,255,0.14);color:#fff;">${icon('mapPin', 13)} Google Maps</a>
+          <a href="${navLinks.yandex}" target="_blank" rel="noopener" class="hero-chip" style="background:rgba(255,255,255,0.14);color:#fff;">${icon('mapPin', 13)} Yandex Navi</a>
+          <a href="${navLinks.apple}" target="_blank" rel="noopener" class="hero-chip" style="background:rgba(255,255,255,0.14);color:#fff;">${icon('mapPin', 13)} Apple Haritalar</a>
         </div>
       </div>
     </div>
@@ -625,12 +638,12 @@ async function renderBooking(slug, reloadBusy = true) {
 
           <div class="form-row">
             <div class="form-group">
-              <label for="c-name">Ad Soyad *</label>
-              <input id="c-name" class="input" type="text" required minlength="2" maxlength="80" placeholder="Örn: Ahmet Yılmaz" />
+              <label for="c-name">Ad Soyad * <span class="muted small" style="font-weight:500;">(Sadece harf · otomatik büyük)</span></label>
+              <input id="c-name" class="input" type="text" required minlength="2" maxlength="80" placeholder="ÖRN: AHMET YILMAZ" style="text-transform:uppercase;" />
             </div>
             <div class="form-group">
-              <label for="c-phone">Cep Telefonu *</label>
-              <input id="c-phone" class="input" type="tel" required minlength="10" maxlength="20" placeholder="Örn: 0532 123 45 67" />
+              <label for="c-phone">Cep Telefonu * <span class="muted small" style="font-weight:500;">(05XX-XXX-XX-XX)</span></label>
+              <input id="c-phone" class="input tabular" type="tel" inputmode="numeric" required maxlength="14" placeholder="0532-941-61-19" />
             </div>
           </div>
 
@@ -723,6 +736,9 @@ async function renderBooking(slug, reloadBusy = true) {
     });
   });
 
+  // Ad Soyad (yalnızca harf + BÜYÜK HARF) & Telefon (0532-941-61-19) kısıtlaması
+  bindNameAndPhoneInputs(document.getElementById('c-name'), document.getElementById('c-phone'));
+
   // Müşteri özel alanlarında canlı tip kısıtlaması (Sadece Sayı / Sadece Yazı)
   appEl.querySelectorAll('[data-input-type]').forEach(inp => {
     inp.addEventListener('input', () => {
@@ -745,6 +761,13 @@ async function renderBooking(slug, reloadBusy = true) {
     if (!selectedServices.length) return showToast('Lütfen en az bir işlem seçin.', 'error');
     if (!state.booking.selectedTime) return showToast('Lütfen uygun bir saat seçin.', 'error');
 
+    const cleanName = formatTRNameInput(document.getElementById('c-name').value).trim();
+    const cleanPhone = formatTRPhoneInput(document.getElementById('c-phone').value);
+    if (cleanName.length < 2) return showToast('Lütfen geçerli bir Ad Soyad girin.', 'error');
+    if (cleanPhone.replace(/\D/g, '').length !== 11) {
+      return showToast('Lütfen 11 haneli cep telefonu girin (Örn: 0532-941-61-19).', 'error');
+    }
+
     const submitBtn = document.getElementById('btn-submit-booking');
     submitBtn.disabled = true;
     submitBtn.textContent = 'Kaydediliyor...';
@@ -763,8 +786,8 @@ async function renderBooking(slug, reloadBusy = true) {
       id: 'apt-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5),
       bookingCode: generateBookingCode(),
       businessId: business.id,
-      customerName: document.getElementById('c-name').value.trim(),
-      customerPhone: document.getElementById('c-phone').value.trim(),
+      customerName: cleanName,
+      customerPhone: cleanPhone,
       date: state.booking.selectedDate,
       time: state.booking.selectedTime,
       staff: state.booking.selectedStaff,
@@ -802,6 +825,7 @@ async function renderBooking(slug, reloadBusy = true) {
 function renderBookingSuccess(business, sector, apt) {
   const br = getBranding(business, sector);
   const wpUrl = buildCustomerBookingWhatsApp(business, apt);
+  const navLinks = buildNavigationLinks(business);
   appEl.innerHTML = `
     <div class="biz-hero ${br.banner ? 'has-banner' : ''}" ${br.banner ? `style="background-image:url('${escapeHtml(br.banner)}');"` : ''}>
       <div class="biz-hero-inner">
@@ -836,6 +860,11 @@ function renderBookingSuccess(business, sector, apt) {
 
         <div style="display:flex;flex-direction:column;gap:10px;">
           <a href="${wpUrl}" target="_blank" class="btn btn-whatsapp btn-lg btn-block">${icon('message', 17)} WhatsApp'tan İşletmeye Gönder</a>
+          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
+            <a href="${navLinks.google}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">${icon('mapPin', 13)} Google</a>
+            <a href="${navLinks.yandex}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">${icon('mapPin', 13)} Yandex</a>
+            <a href="${navLinks.apple}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">${icon('mapPin', 13)} Apple</a>
+          </div>
           <button type="button" id="btn-ics" class="btn btn-secondary btn-block">${icon('calendar', 16)} Telefon Takvimine Ekle (.ics)</button>
           <button type="button" id="btn-new-booking" class="btn btn-outline btn-block">Yeni Randevu Oluştur</button>
         </div>
@@ -1136,11 +1165,11 @@ function renderPanelQuickAdd(container, business, sector) {
         <div class="form-row">
           <div class="form-group">
             <label>Müşteri Ad Soyad *</label>
-            <input id="qa-name" class="input" required placeholder="Örn: Mustafa Kaya" />
+            <input id="qa-name" class="input" required placeholder="ÖRN: MUSTAFA KAYA" style="text-transform:uppercase;" />
           </div>
           <div class="form-group">
             <label>Telefon *</label>
-            <input id="qa-phone" class="input" required placeholder="05XX XXX XX XX" />
+            <input id="qa-phone" class="input tabular" type="tel" inputmode="numeric" maxlength="14" required placeholder="0532-941-61-19" />
           </div>
         </div>
         <div class="form-row">
@@ -1210,6 +1239,8 @@ function renderPanelQuickAdd(container, business, sector) {
     </div>
   `;
 
+  bindNameAndPhoneInputs(document.getElementById('qa-name'), document.getElementById('qa-phone'));
+
   document.getElementById('qa-edit-fields-btn').addEventListener('click', () => {
     state.panelTab = 'form';
     renderPanel(business.slug);
@@ -1225,6 +1256,12 @@ function renderPanelQuickAdd(container, business, sector) {
 
   document.getElementById('quick-add-form').addEventListener('submit', async e => {
     e.preventDefault();
+    const qaName = formatTRNameInput(document.getElementById('qa-name').value).trim();
+    const qaPhone = formatTRPhoneInput(document.getElementById('qa-phone').value);
+    if (qaName.length < 2) return showToast('Lütfen geçerli bir Ad Soyad girin.', 'error');
+    if (qaPhone.replace(/\D/g, '').length !== 11) {
+      return showToast('Lütfen 11 haneli telefon girin (0532-941-61-19).', 'error');
+    }
     const srv = business.services.find(s => s.id === document.getElementById('qa-service').value) || business.services[0];
     const extra = {};
     getBusinessFields(business, sector).forEach(f => {
@@ -1236,8 +1273,8 @@ function renderPanelQuickAdd(container, business, sector) {
       id: 'apt-' + Date.now().toString(36),
       bookingCode: generateBookingCode(),
       businessId: business.id,
-      customerName: document.getElementById('qa-name').value.trim(),
-      customerPhone: document.getElementById('qa-phone').value.trim(),
+      customerName: qaName,
+      customerPhone: qaPhone,
       date: document.getElementById('qa-date').value,
       time: document.getElementById('qa-time').value,
       staff: document.getElementById('qa-staff').value,
@@ -1414,6 +1451,13 @@ function renderPanelSettings(container, business, sector, activePin) {
           <label>Adres</label>
           <input id="bs-address" class="input" value="${escapeHtml(business.address || '')}" />
         </div>
+        <div class="form-group">
+          <label>İşyeri Konumu — Google / Yandex / Apple Yol Tarifi</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input id="bs-location" class="input" style="flex:1;min-width:210px;" value="${business.location?.lat && business.location?.lng ? `${business.location.lat}, ${business.location.lng}` : ''}" placeholder="41.0734, 28.2468 veya Google Maps linki yapıştır" />
+            <button type="button" id="bs-gps-btn" class="btn btn-secondary btn-sm">${icon('mapPin', 14)} Şu Anki Konumu Al (GPS)</button>
+          </div>
+        </div>
         <div class="form-row">
           <div class="form-group">
             <label>Açılış Saati</label>
@@ -1543,11 +1587,34 @@ function renderPanelSettings(container, business, sector, activePin) {
     renderPanel(business.slug);
   });
 
+  const bsGpsBtn = document.getElementById('bs-gps-btn');
+  if (bsGpsBtn) {
+    bsGpsBtn.addEventListener('click', async () => {
+      bsGpsBtn.disabled = true;
+      bsGpsBtn.textContent = 'Konum alınıyor...';
+      try {
+        const coords = await requestBrowserGPS();
+        document.getElementById('bs-location').value = `${coords.lat}, ${coords.lng}`;
+        showToast('GPS konumu alındı! Kaydetmeyi unutma.');
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        bsGpsBtn.disabled = false;
+        bsGpsBtn.innerHTML = `${icon('mapPin', 14)} Şu Anki Konumu Al (GPS)`;
+      }
+    });
+  }
+
   document.getElementById('biz-settings-form').addEventListener('submit', async e => {
     e.preventDefault();
     business.name = document.getElementById('bs-name').value.trim();
     business.phone = document.getElementById('bs-phone').value.trim();
     business.address = document.getElementById('bs-address').value.trim();
+    const parsedLoc = parseCoords(document.getElementById('bs-location').value);
+    business.location = parsedLoc || null;
+    if (parsedLoc) {
+      business.mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${parsedLoc.lat},${parsedLoc.lng}`;
+    }
     business.workHours.start = document.getElementById('bs-start').value;
     business.workHours.end = document.getElementById('bs-end').value;
     business.workHours.breakStart = document.getElementById('bs-bstart').value || '';
