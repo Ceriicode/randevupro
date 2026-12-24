@@ -1,0 +1,423 @@
+// Serbest İşletme Oluşturucu & Tam Düzenleyici
+// Kalıba bağlı kalmadan tek tek hizmet, özel müşteri alanı, personel, saat ve görünüm ekleme.
+import { SECTORS } from './templates.js';
+import { escapeHtml, slugify, formatDuration, formatPrice, showToast } from './utils.js';
+import { getBranding, renderBrandingEditor } from './branding-ui.js';
+import { icon } from './icons.js';
+
+const QUICK_FIELD_PRESETS = [
+  { key: 'plate', label: 'Araç Plakası', placeholder: 'Örn: 34 ABC 123', required: true, uppercase: true },
+  { key: 'vehicle', label: 'Araç Marka / Model', placeholder: 'Örn: VW Passat 2020', required: true, uppercase: false },
+  { key: 'km', label: 'Kilometre', placeholder: 'Örn: 120.000 km', required: false, uppercase: false },
+  { key: 'address', label: 'Müşteri Adresi (Yerinde Hizmet)', placeholder: 'Mahalle, sokak, bina no', required: true, uppercase: false },
+  { key: 'device', label: 'Cihaz / Ürün Modeli', placeholder: 'Örn: Demirdöküm Kombi / iPhone 14', required: true, uppercase: false },
+  { key: 'people', label: 'Kişi / Adet Sayısı', placeholder: 'Örn: 2 Kişi / 4 Halı', required: false, uppercase: false }
+];
+
+export function getBusinessFields(business, sector) {
+  if (Array.isArray(business?.customFields)) return business.customFields;
+  return sector?.customerExtraFields || [];
+}
+
+export function getSectorTitle(business, sector) {
+  return business?.sectorName || sector?.name || 'Genel İşletme';
+}
+
+export function getReadyActionLabel(business, sector) {
+  return business?.readyLabel || sector?.readyMessageLabel || 'Hazır / Bilgi Ver (WP)';
+}
+
+export function buildReadyMessage(business, sector, apt) {
+  if (business?.readyTemplate) {
+    return business.readyTemplate
+      .replace(/\{ad\}/gi, apt.customerName || '')
+      .replace(/\{isletme\}/gi, business.name || '')
+      .replace(/\{tarih\}/gi, apt.date || '')
+      .replace(/\{saat\}/gi, apt.time || '')
+      .replace(/\{islem\}/gi, (apt.services || []).map(s => s.name).join(', '))
+      .replace(/\{plaka\}/gi, apt.extra?.plate || '');
+  }
+  if (sector?.readyMessageTemplate) return sector.readyMessageTemplate(business, apt);
+  return `Merhaba ${apt.customerName}, ${business.name} olarak işleminiz/randevunuz hakkında bilgi vermek isteriz.`;
+}
+
+export function renderFullBusinessEditor(container, { initialBusiness = null, existingSlugs = [], onSave, onCancel = null }) {
+  const isEdit = Boolean(initialBusiness);
+  const initSec = initialBusiness ? (SECTORS[initialBusiness.sector] || SECTORS.berber) : SECTORS.sanayi;
+
+  const draft = {
+    id: initialBusiness?.id || ('biz-' + Date.now().toString(36)),
+    slug: initialBusiness?.slug || '',
+    name: initialBusiness?.name || '',
+    sector: initialBusiness?.sector || 'custom',
+    sectorName: initialBusiness ? getSectorTitle(initialBusiness, initSec) : '',
+    tagline: initialBusiness?.tagline || '',
+    phone: initialBusiness?.phone || '',
+    address: initialBusiness?.address || '',
+    pin: initialBusiness?.pin || '1234',
+    active: initialBusiness ? initialBusiness.active !== false : true,
+    showPrices: initialBusiness ? initialBusiness.showPrices !== false : true,
+    readyLabel: initialBusiness ? getReadyActionLabel(initialBusiness, initSec) : 'Hazır / Bilgi Ver (WP)',
+    readyTemplate: initialBusiness?.readyTemplate || 'Merhaba {ad}, {isletme} olarak {islem} işleminiz tamamlandı / sizi bekliyoruz.',
+    workHours: {
+      start: initialBusiness?.workHours?.start || '09:00',
+      end: initialBusiness?.workHours?.end || '19:30',
+      breakStart: initialBusiness?.workHours?.breakStart || '',
+      breakEnd: initialBusiness?.workHours?.breakEnd || '',
+      slotMinutes: Number(initialBusiness?.workHours?.slotMinutes) || 30,
+      bufferMinutes: Number(initialBusiness?.workHours?.bufferMinutes) || 0,
+      closedDays: Array.isArray(initialBusiness?.workHours?.closedDays) ? [...initialBusiness.workHours.closedDays] : [0]
+    },
+    staff: Array.isArray(initialBusiness?.staff) ? [...initialBusiness.staff] : [],
+    services: Array.isArray(initialBusiness?.services) ? initialBusiness.services.map(s => ({ ...s })) : [],
+    customFields: initialBusiness ? getBusinessFields(initialBusiness, initSec).map(f => ({ ...f })) : [],
+    branding: initialBusiness
+      ? getBranding(initialBusiness, initSec)
+      : { logo: '', banner: '', bgImage: '', theme: 'light', bgColor: '#f4f4f5', accentColor: '#18181b' },
+    createdAt: initialBusiness?.createdAt || new Date().toISOString()
+  };
+
+  let getBrandingState = () => ({ ...draft.branding });
+
+  function syncTopInputs() {
+    const val = id => container.querySelector(`#${id}`)?.value;
+    if (container.querySelector('#fe-name')) draft.name = val('fe-name').trim();
+    if (container.querySelector('#fe-sector-name')) draft.sectorName = val('fe-sector-name').trim();
+    if (container.querySelector('#fe-phone')) draft.phone = val('fe-phone').trim();
+    if (container.querySelector('#fe-pin')) draft.pin = val('fe-pin').trim() || '1234';
+    if (container.querySelector('#fe-tagline')) draft.tagline = val('fe-tagline').trim();
+    if (container.querySelector('#fe-address')) draft.address = val('fe-address').trim();
+    if (container.querySelector('#fe-start')) draft.workHours.start = val('fe-start');
+    if (container.querySelector('#fe-end')) draft.workHours.end = val('fe-end');
+    if (container.querySelector('#fe-bstart')) draft.workHours.breakStart = val('fe-bstart');
+    if (container.querySelector('#fe-bend')) draft.workHours.breakEnd = val('fe-bend');
+    if (container.querySelector('#fe-buffer')) draft.workHours.bufferMinutes = Number(val('fe-buffer')) || 0;
+    if (container.querySelector('#fe-staff')) {
+      draft.staff = val('fe-staff').split(',').map(s => s.trim()).filter(Boolean);
+    }
+    if (container.querySelector('#fe-ready-label')) draft.readyLabel = val('fe-ready-label').trim() || 'Hazır (WP)';
+    if (container.querySelector('#fe-ready-tpl')) draft.readyTemplate = val('fe-ready-tpl').trim();
+    if (container.querySelector('#fe-show-prices')) draft.showPrices = container.querySelector('#fe-show-prices').checked;
+    draft.branding = getBrandingState();
+  }
+
+  function draw() {
+    container.innerHTML = `
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+          <div>
+            <h3 style="margin:0;font-size:17px;font-weight:800;">${isEdit ? `${escapeHtml(draft.name)} — Tam Düzenleme` : 'Sıfırdan Özel İşletme Oluştur'}</h3>
+            <p class="muted small" style="margin:3px 0 0;">Kalıba bağlı kalmadan işletmenin tüm işlemlerini, form alanlarını ve tasarımını tek tek belirle.</p>
+          </div>
+          ${onCancel ? `<button type="button" id="fe-cancel" class="btn btn-secondary btn-sm">${icon('arrowLeft', 14)} Vazgeç</button>` : ''}
+        </div>
+
+        ${!isEdit ? `
+          <div style="background:var(--zinc-50);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:16px;">
+            <div class="small" style="font-weight:700;margin-bottom:8px;">İstersen tek tıkla başlangıç doldur (sonra istediğini silip ekle):</div>
+            <div class="chip-row">
+              <button type="button" class="choice-chip" data-prefill="empty">Tamamen Boş Başla</button>
+              ${Object.values(SECTORS).map(s => `
+                <button type="button" class="choice-chip" data-prefill="${s.id}">${escapeHtml(s.shortName)} Örneği</button>
+              `).join('')}
+            </div>
+          </div>
+        ` : ''}
+
+        <!-- 1. TEMEL BİLGİLER -->
+        <h4 style="margin:0 0 10px;font-size:14px;font-weight:800;">1. İşletme Bilgileri</h4>
+        <div class="form-row">
+          <div class="form-group">
+            <label>İşletme / Dükkan Adı *</label>
+            <input id="fe-name" class="input" value="${escapeHtml(draft.name)}" placeholder="Örn: Silivri Yıldız Oto / Mert Halı Yıkama" required />
+          </div>
+          <div class="form-group">
+            <label>Sektör / Kategori (Serbest Yaz) *</label>
+            <input id="fe-sector-name" class="input" value="${escapeHtml(draft.sectorName)}" placeholder="Örn: Oto Servis, Kombi Bakım, Pet Kuaför..." required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>WhatsApp Telefonu *</label>
+            <input id="fe-phone" class="input" value="${escapeHtml(draft.phone)}" placeholder="0532 000 00 00" required />
+          </div>
+          <div class="form-group">
+            <label>Esnaf Paneli PIN Kodu *</label>
+            <input id="fe-pin" class="input" value="${escapeHtml(draft.pin)}" required />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Kısa Slogan / Açıklama</label>
+            <input id="fe-tagline" class="input" value="${escapeHtml(draft.tagline)}" placeholder="Örn: Aynı gün servis, garantili işçilik" />
+          </div>
+          <div class="form-group">
+            <label>Adres</label>
+            <input id="fe-address" class="input" value="${escapeHtml(draft.address)}" placeholder="Örn: Silivri Merkez / Sanayi Sitesi..." />
+          </div>
+        </div>
+
+        <!-- 2. TEK TEK HİZMET / İŞLEM EKLEME -->
+        <div style="border-top:1px solid var(--border);margin:18px 0;padding-top:16px;">
+          <h4 style="margin:0 0 6px;font-size:14px;font-weight:800;">2. Hizmetler / İşlemler (${draft.services.length})</h4>
+          <p class="muted small mb-2">Müşterinin seçeceği işlemleri tek tek ekle (ör. Yağ Değişimi, Koltuk Yıkama, Saç Kesimi).</p>
+
+          <div class="service-list mb-2">
+            ${draft.services.length === 0
+              ? `<div class="small muted" style="padding:10px;border:1px dashed var(--zinc-300);border-radius:10px;text-align:center;">Henüz işlem eklenmedi. Aşağıdan ilk işlemini ekle.</div>`
+              : draft.services.map((s, idx) => `
+                <div class="service-item" style="cursor:default;">
+                  <div>
+                    <div class="service-name">${escapeHtml(s.name)}</div>
+                    <div class="service-meta tabular">${s.category ? escapeHtml(s.category) + ' · ' : ''}${formatDuration(s.duration)} · ${formatPrice(s.price)}</div>
+                  </div>
+                  <button type="button" class="btn btn-danger btn-sm" data-rm-srv="${idx}">Sil</button>
+                </div>
+              `).join('')}
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>İşlem Adı</label>
+              <input id="fe-srv-name" class="input" placeholder="Örn: Yağ & Filtre Değişimi" />
+            </div>
+            <div class="form-group">
+              <label>Kategori (Opsiyonel)</label>
+              <input id="fe-srv-cat" class="input" placeholder="Örn: Bakım" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Süre (Dakika)</label>
+              <input id="fe-srv-dur" class="input" type="number" min="5" step="5" value="45" />
+            </div>
+            <div class="form-group">
+              <label>Fiyat (TL)</label>
+              <input id="fe-srv-price" class="input" type="number" min="0" step="50" value="500" />
+            </div>
+          </div>
+          <button type="button" id="fe-add-srv" class="btn btn-secondary btn-sm">${icon('plus', 14)} İşlemi Listeye Ekle</button>
+        </div>
+
+        <!-- 3. MÜŞTERİDEN İSTENECEK ÖZEL ALANLAR -->
+        <div style="border-top:1px solid var(--border);margin:18px 0;padding-top:16px;">
+          <h4 style="margin:0 0 6px;font-size:14px;font-weight:800;">3. Müşteriden İstenecek Özel Bilgiler (${draft.customFields.length})</h4>
+          <p class="muted small mb-2">Ad Soyad ve Telefon her zaman istenir. Ekstra ne sorulsun? Tek tıkla seç veya kendin yaz:</p>
+
+          <div class="chip-row mb-2">
+            ${QUICK_FIELD_PRESETS.map((pf, i) => `
+              <button type="button" class="choice-chip" data-add-preset="${i}">+ ${escapeHtml(pf.label)}</button>
+            `).join('')}
+          </div>
+
+          <div class="service-list mb-2">
+            ${draft.customFields.length === 0
+              ? `<div class="small muted">Ekstra özel alan yok (sadece Ad Soyad + Telefon + Not sorulur).</div>`
+              : draft.customFields.map((f, idx) => `
+                <div class="service-item" style="cursor:default;padding:10px 12px;">
+                  <div>
+                    <div class="service-name" style="font-size:13.5px;">${escapeHtml(f.label)} ${f.required ? '<span style="color:#dc2626;">*</span>' : '<span class="muted small">(Opsiyonel)</span>'}</div>
+                    <div class="service-meta">${escapeHtml(f.placeholder || '')}</div>
+                  </div>
+                  <button type="button" class="btn btn-danger btn-sm" data-rm-field="${idx}">Sil</button>
+                </div>
+              `).join('')}
+          </div>
+
+          <div class="form-row">
+            <div class="form-group">
+              <label>Kendi Özel Alanını Yaz</label>
+              <input id="fe-cf-label" class="input" placeholder="Örn: Halı m² / Köpek Irkı / Şasi No" />
+            </div>
+            <div class="form-group">
+              <label>İpucu Yazısı (Placeholder)</label>
+              <input id="fe-cf-ph" class="input" placeholder="Örn: Yaklaşık kaç m²?" />
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+              <input id="fe-cf-req" type="checkbox" checked /> Zorunlu alan olsun
+            </label>
+            <button type="button" id="fe-add-cf" class="btn btn-secondary btn-sm">${icon('plus', 14)} Özel Alan Ekle</button>
+          </div>
+        </div>
+
+        <!-- 4. PERSONEL, SAATLER & WHATSAPP MESAJI -->
+        <div style="border-top:1px solid var(--border);margin:18px 0;padding-top:16px;">
+          <h4 style="margin:0 0 10px;font-size:14px;font-weight:800;">4. Çalışma Saatleri, Personel & WhatsApp</h4>
+          <div class="form-group">
+            <label>Usta / Personel / Bölüm (Opsiyonel — virgülle ayır, boş bırakırsan müşteri ekranında sorulmaz)</label>
+            <input id="fe-staff" class="input" value="${escapeHtml(draft.staff.join(', '))}" placeholder="Örn: Ahmet Usta, Murat Usta, Fark Etmez" />
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Açılış</label>
+              <input id="fe-start" class="input" type="time" value="${draft.workHours.start}" />
+            </div>
+            <div class="form-group">
+              <label>Kapanış</label>
+              <input id="fe-end" class="input" type="time" value="${draft.workHours.end}" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>Öğle Molası Başlangıç</label>
+              <input id="fe-bstart" class="input" type="time" value="${draft.workHours.breakStart}" />
+            </div>
+            <div class="form-group">
+              <label>Öğle Molası Bitiş</label>
+              <input id="fe-bend" class="input" type="time" value="${draft.workHours.breakEnd}" />
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label>İşlem Arası Mola / Buffer (dk)</label>
+              <input id="fe-buffer" class="input" type="number" min="0" max="60" step="5" value="${draft.workHours.bufferMinutes}" />
+            </div>
+            <div class="form-group">
+              <label>Esnaf Paneli Hızlı WP Buton Adı</label>
+              <input id="fe-ready-label" class="input" value="${escapeHtml(draft.readyLabel)}" placeholder="Örn: Aracınız Hazır (WP)" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Hızlı WP Mesaj Şablonu ({ad}, {isletme}, {islem}, {plaka}, {saat} kullanabilirsin)</label>
+            <input id="fe-ready-tpl" class="input" value="${escapeHtml(draft.readyTemplate)}" />
+          </div>
+          <div class="form-group">
+            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+              <input id="fe-show-prices" type="checkbox" ${draft.showPrices ? 'checked' : ''} />
+              Müşteri ekranında fiyatları göster
+            </label>
+          </div>
+        </div>
+
+        <!-- 5. LOGO, BANNER VE ARKA PLAN -->
+        <div style="border-top:1px solid var(--border);margin:18px 0;padding-top:16px;">
+          <h4 style="margin:0 0 10px;font-size:14px;font-weight:800;">5. Logo, Banner & Müşteri Sayfası Arka Planı</h4>
+          <div id="fe-branding-slot"></div>
+        </div>
+
+        <button type="button" id="fe-save-all" class="btn btn-dark btn-lg btn-block" style="margin-top:14px;">
+          ${icon('check', 17)} ${isEdit ? 'Tüm Değişiklikleri Kaydet' : 'İşletmeyi Oluştur ve Yayına Al'}
+        </button>
+      </div>
+    `;
+
+    getBrandingState = renderBrandingEditor(container.querySelector('#fe-branding-slot'), draft.branding);
+
+    const cancelBtn = container.querySelector('#fe-cancel');
+    if (cancelBtn && onCancel) cancelBtn.addEventListener('click', onCancel);
+
+    // Opsiyonel başlangıç doldurucu
+    container.querySelectorAll('[data-prefill]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        syncTopInputs();
+        const key = btn.dataset.prefill;
+        if (key === 'empty') {
+          draft.sector = 'custom';
+          draft.sectorName = '';
+          draft.services = [];
+          draft.customFields = [];
+          draft.staff = [];
+          draft.branding.accentColor = '#18181b';
+        } else {
+          const sec = SECTORS[key];
+          if (sec) {
+            draft.sector = sec.id;
+            draft.sectorName = sec.name;
+            draft.services = sec.defaultServices.map(s => ({ ...s }));
+            draft.customFields = (sec.customerExtraFields || []).map(f => ({ ...f }));
+            draft.staff = [...sec.defaultStaff];
+            draft.readyLabel = sec.readyMessageLabel;
+            draft.branding.accentColor = sec.color;
+          }
+        }
+        draw();
+      });
+    });
+
+    // İşlem ekle/sil
+    container.querySelector('#fe-add-srv').addEventListener('click', () => {
+      syncTopInputs();
+      const sName = container.querySelector('#fe-srv-name').value.trim();
+      if (!sName) return showToast('Önce işlem adını yaz.', 'error');
+      draft.services.push({
+        id: 'srv-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4),
+        name: sName,
+        category: container.querySelector('#fe-srv-cat').value.trim() || 'Genel',
+        duration: Number(container.querySelector('#fe-srv-dur').value) || 30,
+        price: Number(container.querySelector('#fe-srv-price').value) || 0
+      });
+      draw();
+    });
+
+    container.querySelectorAll('[data-rm-srv]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        syncTopInputs();
+        draft.services.splice(Number(btn.dataset.rmSrv), 1);
+        draw();
+      });
+    });
+
+    // Hazır özel alan ekle
+    container.querySelectorAll('[data-add-preset]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        syncTopInputs();
+        const pf = QUICK_FIELD_PRESETS[Number(btn.dataset.addPreset)];
+        if (pf && !draft.customFields.some(f => f.key === pf.key)) {
+          draft.customFields.push({ ...pf });
+          draw();
+        }
+      });
+    });
+
+    // Kendi özel alanını ekle
+    container.querySelector('#fe-add-cf').addEventListener('click', () => {
+      syncTopInputs();
+      const label = container.querySelector('#fe-cf-label').value.trim();
+      if (!label) return showToast('Önce özel alan adını yaz.', 'error');
+      draft.customFields.push({
+        key: 'cf_' + slugify(label).replace(/-/g, '_') + '_' + Math.random().toString(36).slice(2, 4),
+        label,
+        placeholder: container.querySelector('#fe-cf-ph').value.trim() || `${label} giriniz`,
+        required: container.querySelector('#fe-cf-req').checked,
+        uppercase: false
+      });
+      draw();
+    });
+
+    container.querySelectorAll('[data-rm-field]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        syncTopInputs();
+        draft.customFields.splice(Number(btn.dataset.rmField), 1);
+        draw();
+      });
+    });
+
+    // Kaydet
+    container.querySelector('#fe-save-all').addEventListener('click', async () => {
+      syncTopInputs();
+      if (!draft.name) return showToast('İşletme adını girmelisin.', 'error');
+      if (!draft.phone) return showToast('WhatsApp telefonunu girmelisin.', 'error');
+      if (draft.services.length === 0) return showToast('En az 1 hizmet/işlem eklemelisin.', 'error');
+
+      let finalSlug = draft.slug || slugify(draft.name);
+      if (!isEdit && existingSlugs.includes(finalSlug)) {
+        finalSlug += '-' + Math.random().toString(36).slice(2, 5);
+      }
+
+      const finalBiz = {
+        ...draft,
+        slug: finalSlug,
+        sectorName: draft.sectorName || 'Özel İşletme',
+        tagline: draft.tagline || draft.sectorName || 'Online Randevu',
+        address: draft.address || 'Silivri / İstanbul',
+        mapsUrl: `https://maps.google.com/?q=${encodeURIComponent(draft.name + ' ' + (draft.address || 'Silivri'))}`
+      };
+
+      await onSave(finalBiz);
+    });
+  }
+
+  draw();
+}

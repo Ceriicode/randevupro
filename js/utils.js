@@ -200,10 +200,16 @@ export function buildWhatsAppUrl(phone, message) {
 export function buildCustomerBookingWhatsApp(business, apt) {
   const serviceNames = apt.services.map(s => s.name).join(', ');
   const extraParts = [];
-  if (apt.extra?.plate) extraParts.push(`Plaka: ${apt.extra.plate}`);
-  if (apt.extra?.vehicle) extraParts.push(`Araç: ${apt.extra.vehicle}`);
-  if (apt.extra?.km) extraParts.push(`KM: ${apt.extra.km}`);
-  if (apt.extra?.visitType) extraParts.push(`Tür: ${apt.extra.visitType}`);
+  if (apt.extra && typeof apt.extra === 'object') {
+    const knownLabels = { plate: 'Plaka', vehicle: 'Araç', km: 'KM', visitType: 'Tür', address: 'Adres', device: 'Cihaz', people: 'Kişi/Adet' };
+    const customDefs = Array.isArray(business.customFields) ? business.customFields : [];
+    for (const [k, v] of Object.entries(apt.extra)) {
+      if (!v) continue;
+      const def = customDefs.find(f => f.key === k);
+      const label = def?.label || knownLabels[k] || k;
+      extraParts.push(`${label}: ${v}`);
+    }
+  }
 
   const lines = [
     `Merhaba ${business.name}, online randevu oluşturdum:`,

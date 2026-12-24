@@ -1,6 +1,7 @@
 import { SECTORS } from './templates.js';
 import { icon, sectorIcon } from './icons.js';
 import { getBranding, applyBusinessBranding, resetBodyBranding, renderBrandingEditor } from './branding-ui.js';
+import { getBusinessFields, getSectorTitle, getReadyActionLabel, buildReadyMessage, renderFullBusinessEditor } from './custom-biz-editor.js';
 import {
   loadPublicBusinesses,
   loadBusySlots,
@@ -288,7 +289,7 @@ function renderHome() {
                           ${br.logo ? `<img src="${escapeHtml(br.logo)}" alt="${escapeHtml(b.name)}" />` : sectorIcon(b.sector, 20)}
                         </div>
                         <div>
-                          <div style="font-size:11.5px;font-weight:700;color:${br.accentColor};">${escapeHtml(sec.name)}</div>
+                          <div style="font-size:11.5px;font-weight:700;color:${br.accentColor};">${escapeHtml(getSectorTitle(b, sec))}</div>
                           <h3 class="biz-title">${escapeHtml(b.name)}</h3>
                         </div>
                       </div>
@@ -625,7 +626,7 @@ async function renderBooking(slug, reloadBusy = true) {
             </div>
           </div>
 
-          ${(sector.customerExtraFields || []).map(f => `
+          ${getBusinessFields(business, sector).map(f => `
             <div class="form-group">
               <label for="extra-${f.key}">${escapeHtml(f.label)} ${f.required ? '*' : ''}</label>
               <input
@@ -712,7 +713,7 @@ async function renderBooking(slug, reloadBusy = true) {
     submitBtn.textContent = 'Kaydediliyor...';
 
     const extra = {};
-    (sector.customerExtraFields || []).forEach(f => {
+    getBusinessFields(business, sector).forEach(f => {
       const inp = document.getElementById(`extra-${f.key}`);
       if (inp) {
         let val = inp.value.trim();
@@ -975,7 +976,7 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
     ${filtered.length === 0 ? `<div class="card empty-state">Bu filtrede randevu bulunmuyor.</div>` : filtered.map(a => {
       const st = STATUS_META[a.status] || STATUS_META.pending;
       const reminderUrl = buildReminderWhatsApp(business, a);
-      const readyUrl = buildWhatsAppUrl(a.customerPhone, sector.readyMessageTemplate(business, a));
+      const readyUrl = buildWhatsAppUrl(a.customerPhone, buildReadyMessage(business, sector, a));
       const priorNoShows = countNoShowsForCustomer(bizApts, a.customerPhone, a.extra?.plate);
       return `
         <div class="apt-card">
@@ -998,12 +999,13 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
           </div>
           ${a.staff ? `<div class="muted small">${escapeHtml(sector.staffLabel)}: <strong style="color:var(--zinc-900);">${escapeHtml(a.staff)}</strong></div>` : ''}
 
-          ${(a.extra?.plate || a.extra?.vehicle || a.extra?.km || a.extra?.visitType) ? `
+          ${a.extra && Object.values(a.extra).some(Boolean) ? `
             <div class="apt-extra-box">
               ${a.extra.plate ? `<span class="plate-badge">${escapeHtml(a.extra.plate)}</span>` : ''}
-              ${a.extra.vehicle ? `<span><strong>${escapeHtml(a.extra.vehicle)}</strong></span>` : ''}
-              ${a.extra.km ? `<span class="muted tabular">${escapeHtml(a.extra.km)}</span>` : ''}
-              ${a.extra.visitType ? `<span>${escapeHtml(a.extra.visitType)}</span>` : ''}
+              ${Object.entries(a.extra).filter(([k, v]) => k !== 'plate' && v).map(([k, v]) => {
+                const def = getBusinessFields(business, sector).find(f => f.key === k);
+                return `<span><strong>${escapeHtml(def?.label || k)}:</strong> ${escapeHtml(v)}</span>`;
+              }).join('')}
             </div>
           ` : ''}
 
@@ -1014,7 +1016,7 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
             ${(a.status === 'pending' || a.status === 'confirmed') ? `<button class="btn btn-secondary btn-sm" data-status="${a.id}:in_progress">${icon('wrench', 14)} İşleme Al</button>` : ''}
             ${a.status !== 'completed' && a.status !== 'cancelled' ? `<button class="btn btn-secondary btn-sm" data-status="${a.id}:completed">${icon('checkCircle', 14)} Tamamlandı</button>` : ''}
             <a href="${reminderUrl}" target="_blank" class="btn btn-whatsapp btn-sm">${icon('message', 14)} Hatırlat</a>
-            <a href="${readyUrl}" target="_blank" class="btn btn-outline btn-sm">${icon('zap', 14)} ${escapeHtml(sector.readyMessageLabel)}</a>
+            <a href="${readyUrl}" target="_blank" class="btn btn-outline btn-sm">${icon('zap', 14)} ${escapeHtml(getReadyActionLabel(business, sector))}</a>
             ${a.status !== 'no_show' && a.status !== 'completed' && a.status !== 'cancelled' ? `<button class="btn btn-danger btn-sm" data-status="${a.id}:no_show">Gelmedi</button>` : ''}
             ${a.status !== 'cancelled' ? `<button class="btn btn-danger btn-sm" data-status="${a.id}:cancelled">İptal</button>` : ''}
           </div>
@@ -1084,7 +1086,7 @@ function renderPanelQuickAdd(container, business, sector) {
             </select>
           </div>
         </div>
-        ${(sector.customerExtraFields || []).map(f => `
+        ${getBusinessFields(business, sector).map(f => `
           <div class="form-group">
             <label>${escapeHtml(f.label)}</label>
             <input id="qa-extra-${f.key}" class="input" placeholder="${escapeHtml(f.placeholder)}" ${f.uppercase ? 'style="text-transform:uppercase;"' : ''} />
@@ -1103,7 +1105,7 @@ function renderPanelQuickAdd(container, business, sector) {
     e.preventDefault();
     const srv = business.services.find(s => s.id === document.getElementById('qa-service').value) || business.services[0];
     const extra = {};
-    (sector.customerExtraFields || []).forEach(f => {
+    getBusinessFields(business, sector).forEach(f => {
       const el = document.getElementById(`qa-extra-${f.key}`);
       if (el) extra[f.key] = f.uppercase ? el.value.trim().toUpperCase() : el.value.trim();
     });
@@ -1495,31 +1497,18 @@ function renderAdmin() {
       : null;
 
     if (editingBiz) {
-      const sec = SECTORS[editingBiz.sector] || SECTORS.berber;
-      content.innerHTML = `
-        <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
-            <div>
-              <h3 style="margin:0;font-size:17px;font-weight:800;">${escapeHtml(editingBiz.name)} — Görünüm, Logo & Arka Plan</h3>
-              <p class="muted small" style="margin:3px 0 0;">Değişiklikler kaydedildiğinde müşteri sayfasına ve QR posterine anında yansır.</p>
-            </div>
-            <button type="button" id="btn-close-brand-edit" class="btn btn-secondary btn-sm">${icon('arrowLeft', 14)} Dükkanlara Dön</button>
-          </div>
-          <div id="admin-branding-editor"></div>
-        </div>
-      `;
-      document.getElementById('btn-close-brand-edit').addEventListener('click', () => {
-        state.adminEditingBizId = null;
-        renderAdmin();
-      });
-      renderBrandingEditor(document.getElementById('admin-branding-editor'), getBranding(editingBiz, sec), {
-        saveLabel: 'Görünümü Kaydet ve Yayına Al',
-        onSave: async (newBranding) => {
-          editingBiz.branding = newBranding;
+      renderFullBusinessEditor(content, {
+        initialBusiness: editingBiz,
+        existingSlugs: state.businesses.map(x => x.slug),
+        onCancel: () => {
+          state.adminEditingBizId = null;
+          renderAdmin();
+        },
+        onSave: async (updatedBiz) => {
           try {
-            await saveBusinessSecure(state.adminPinSession, editingBiz);
+            await saveBusinessSecure(state.adminPinSession, updatedBiz);
             await refreshBusinesses();
-            showToast(`${editingBiz.name} görünümü güncellendi!`);
+            showToast(`${updatedBiz.name} güncellendi!`);
             state.adminEditingBizId = null;
             renderAdmin();
           } catch (err) {
@@ -1530,7 +1519,15 @@ function renderAdmin() {
       return;
     }
 
-    content.innerHTML = state.businesses.map(b => {
+    const syncWarning = !isCloudEnabled()
+      ? `<div class="card mb-2" style="background:#fffbeb;border-color:#fde68a;color:#92400e;font-size:13px;">
+           <strong>Bilgi (Yerel Mod):</strong> Şu an yaptığın ekleme/silme işlemleri yalnız <strong>bu tarayıcıda</strong> saklanır; başka telefonlarda görünmesi için <strong>Ücretsiz Bulut</strong> sekmesinden Supabase bağlamalısın.
+         </div>`
+      : '';
+
+    content.innerHTML = syncWarning + (state.businesses.length === 0
+      ? `<div class="card empty-state">Henüz işletme yok. <strong>Yeni Dükkan Aç</strong> sekmesinden sıfırdan ekleyebilirsin.</div>`
+      : state.businesses.map(b => {
       const sec = SECTORS[b.sector] || SECTORS.berber;
       const br = getBranding(b, sec);
       const bUrl = getBookingUrl(b.slug);
@@ -1549,12 +1546,12 @@ function renderAdmin() {
                     ${b.active !== false ? 'Aktif' : 'Pasif'}
                   </span>
                 </div>
-                <div class="muted small mt-1">${escapeHtml(sec.name)} · ${escapeHtml(b.address || '-')} · ${escapeHtml(b.phone || '-')}</div>
+                <div class="muted small mt-1">${escapeHtml(getSectorTitle(b, sec))} · ${b.services.length} işlem · ${escapeHtml(b.phone || '-')}</div>
               </div>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;">
               <a href="#/b/${encodeURIComponent(b.slug)}" class="btn btn-dark btn-sm">Müşteri Sayfası</a>
-              <button class="btn btn-secondary btn-sm" data-edit-brand="${b.id}">${icon('sparkles', 13)} Görünüm & Logo</button>
+              <button class="btn btn-secondary btn-sm" data-edit-brand="${b.id}">${icon('settings', 13)} Tam Düzenle</button>
               <a href="#/panel/${encodeURIComponent(b.slug)}" class="btn btn-secondary btn-sm">Esnaf Paneli</a>
               <button class="btn btn-secondary btn-sm" data-copy="${escapeHtml(bUrl)}">${icon('copy', 13)} Müşteri Linki</button>
               <button class="btn btn-secondary btn-sm" data-copy="${escapeHtml(pUrl)}">${icon('copy', 13)} Panel Linki</button>
@@ -1565,7 +1562,7 @@ function renderAdmin() {
           </div>
         </div>
       `;
-    }).join('');
+    }).join(''));
 
     content.querySelectorAll('[data-edit-brand]').forEach(btn => {
       btn.addEventListener('click', () => {
@@ -1615,95 +1612,19 @@ function renderAdmin() {
       });
     });
   } else if (state.adminTab === 'create') {
-    content.innerHTML = `
-      <div class="card">
-        <h3 style="margin:0 0 6px;font-size:16px;font-weight:800;">2 Dakikada Yeni Dükkan Oluştur</h3>
-        <p class="muted small mb-2">Sektörü seçtiğinde o sektöre özel hazır işlemler, öğle molası ve tampon süre otomatik eklenir.</p>
-        <form id="create-biz-form">
-          <div class="form-row">
-            <div class="form-group">
-              <label>Sektör Şablonu *</label>
-              <select id="cb-sector" class="select">
-                ${Object.values(SECTORS).map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('')}
-              </select>
-            </div>
-            <div class="form-group">
-              <label>Dükkan / İşletme Adı *</label>
-              <input id="cb-name" class="input" required placeholder="Örn: Silivri Yıldız Oto Servis" />
-            </div>
-          </div>
-          <div class="form-row">
-            <div class="form-group">
-              <label>WhatsApp Telefonu *</label>
-              <input id="cb-phone" class="input" required placeholder="Örn: 0532 000 00 00" />
-            </div>
-            <div class="form-group">
-              <label>Esnaf Paneli PIN Kodu *</label>
-              <input id="cb-pin" class="input" value="1234" required />
-            </div>
-          </div>
-          <div class="form-group">
-            <label>Kısa Açıklama / Slogan</label>
-            <input id="cb-tagline" class="input" placeholder="Örn: Periyodik Bakım, Fren & Bilgisayarlı Arıza Tespit" />
-          </div>
-          <div class="form-group">
-            <label>Adres (Silivri)</label>
-            <input id="cb-address" class="input" placeholder="Örn: Silivri Sanayi Sitesi C Blok No:8, Silivri" />
-          </div>
-
-          <div style="border-top:1px solid var(--border);padding-top:16px;margin:16px 0;">
-            <h4 style="margin:0 0 6px;font-size:14.5px;font-weight:800;">Görünüm, Logo, Banner & Müşteri Sayfası Arka Planı (Opsiyonel)</h4>
-            <p class="muted small mb-2">Dükkanın logosunu, tabelasını ve müşteri sayfasının arka plan temasını hemen ekleyebilirsin.</p>
-            <div id="create-branding-editor"></div>
-          </div>
-
-          <button type="submit" class="btn btn-dark btn-lg">${icon('zap', 16)} Dükkanı Oluştur ve Linki Hazırla</button>
-        </form>
-      </div>
-    `;
-
-    const getCreateBranding = renderBrandingEditor(
-      document.getElementById('create-branding-editor'),
-      { logo: '', banner: '', bgImage: '', theme: 'light', bgColor: '#f4f4f5', accentColor: SECTORS.sanayi.color }
-    );
-
-    document.getElementById('create-biz-form').addEventListener('submit', async e => {
-      e.preventDefault();
-      const sectorKey = document.getElementById('cb-sector').value;
-      const sec = SECTORS[sectorKey];
-      const name = document.getElementById('cb-name').value.trim();
-      let slug = slugify(name);
-      if (state.businesses.some(b => b.slug === slug)) {
-        slug += '-' + Math.random().toString(36).slice(2, 5);
-      }
-
-      const newBiz = {
-        id: 'biz-' + Date.now().toString(36),
-        slug,
-        name,
-        sector: sectorKey,
-        branding: getCreateBranding(),
-        tagline: document.getElementById('cb-tagline').value.trim() || sec.name,
-        phone: document.getElementById('cb-phone').value.trim(),
-        address: document.getElementById('cb-address').value.trim() || 'Silivri / İstanbul',
-        mapsUrl: `https://maps.google.com/?q=${encodeURIComponent(name + ' Silivri')}`,
-        pin: document.getElementById('cb-pin').value.trim() || '1234',
-        active: true,
-        showPrices: true,
-        workHours: { start: '09:00', end: '19:30', breakStart: '12:30', breakEnd: '13:30', slotMinutes: 30, bufferMinutes: 10, closedDays: [0] },
-        staff: [...sec.defaultStaff],
-        services: sec.defaultServices.map(s => ({ ...s })),
-        createdAt: new Date().toISOString()
-      };
-
-      try {
-        await saveBusinessSecure(state.adminPinSession, newBiz);
-        await refreshBusinesses();
-        state.adminTab = 'businesses';
-        showToast(`${name} oluşturuldu!`);
-        renderAdmin();
-      } catch (err) {
-        showToast(err.message || 'Oluşturulamadı', 'error');
+    renderFullBusinessEditor(content, {
+      initialBusiness: null,
+      existingSlugs: state.businesses.map(x => x.slug),
+      onSave: async (newBiz) => {
+        try {
+          await saveBusinessSecure(state.adminPinSession, newBiz);
+          await refreshBusinesses();
+          state.adminTab = 'businesses';
+          showToast(`${newBiz.name} oluşturuldu!`);
+          renderAdmin();
+        } catch (err) {
+          showToast(err.message || 'Oluşturulamadı', 'error');
+        }
       }
     });
   } else if (state.adminTab === 'cloud') {
