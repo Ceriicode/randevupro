@@ -267,6 +267,22 @@ export function buildReminderWhatsApp(business, apt) {
   return buildWhatsAppUrl(apt.customerPhone, msg);
 }
 
+export function buildConfirmedWhatsApp(business, apt) {
+  const serviceNames = apt.services.map(s => s.name).join(', ');
+  const extraText = apt.extra?.plate ? `\n🚗 Plaka: ${apt.extra.plate}` : '';
+  const msg = `Merhaba ${apt.customerName}, ${business.name} olarak randevunuz ONAYLANDI ✅${apt.bookingCode ? `\n🔖 Takip Kodu: ${apt.bookingCode}` : ''}\n📅 Tarih/Saat: ${formatTurkishDate(apt.date)} · ${apt.time}\n🛠️ İşlem: ${serviceNames}${extraText}\n📍 Adres: ${business.address || '-'}\nSizi bekliyoruz!`;
+  return buildWhatsAppUrl(apt.customerPhone, msg);
+}
+
+export function openWhatsAppSafe(url) {
+  try {
+    const win = window.open(url, '_blank', 'noopener,noreferrer');
+    return Boolean(win);
+  } catch {
+    return false;
+  }
+}
+
 export function downloadICS(business, apt) {
   const [y, m, d] = apt.date.split('-').map(Number);
   const [hh, mm] = apt.time.split(':').map(Number);

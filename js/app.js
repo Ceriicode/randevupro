@@ -36,7 +36,9 @@ import {
   generateTimeSlots,
   buildCustomerBookingWhatsApp,
   buildReminderWhatsApp,
+  buildConfirmedWhatsApp,
   buildWhatsAppUrl,
+  openWhatsAppSafe,
   downloadICS,
   showToast
 } from './utils.js';
@@ -751,7 +753,9 @@ async function renderBooking(slug, reloadBusy = true) {
       state.lastBookingAt = Date.now();
       state.localAppointments = await loadAllLocalAppointments();
       state.booking.confirmedApt = newApt;
-      showToast('Randevunuz oluşturuldu!');
+      const wpUrl = buildCustomerBookingWhatsApp(business, newApt);
+      openWhatsAppSafe(wpUrl);
+      showToast('Randevu alındı — işletmeye WhatsApp açılıyor!');
       renderBooking(slug, false);
     } catch (err) {
       showToast(err.message || 'Randevu kaydedilemedi', 'error');
@@ -1041,9 +1045,15 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
   container.querySelectorAll('[data-status]').forEach(btn => {
     btn.addEventListener('click', async () => {
       const [id, newStatus] = btn.dataset.status.split(':');
+      const targetApt = bizApts.find(x => x.id === id);
       try {
         await updateAppointmentStatus(business.id, activePin, id, newStatus);
-        showToast(`Durum güncellendi: ${STATUS_META[newStatus].label}`);
+        if (newStatus === 'confirmed' && targetApt) {
+          openWhatsAppSafe(buildConfirmedWhatsApp(business, targetApt));
+          showToast('Randevu onaylandı — müşteriye WhatsApp açılıyor!');
+        } else {
+          showToast(`Durum güncellendi: ${STATUS_META[newStatus].label}`);
+        }
         renderPanel(business.slug);
       } catch (err) {
         showToast(err.message || 'Güncellenemedi', 'error');
