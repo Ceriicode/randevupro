@@ -2,6 +2,8 @@ import { SECTORS } from './templates.js';
 import { icon, sectorIcon } from './icons.js';
 import { getBranding, applyBusinessBranding, resetBodyBranding, renderBrandingEditor } from './branding-ui.js';
 import { getBusinessFields, getSectorTitle, getReadyActionLabel, buildReadyMessage, renderFullBusinessEditor, renderCustomFieldsEditor } from './custom-biz-editor.js';
+import { activatePageEffects } from './effects.js';
+import { mountMusicPlayer, destroyMusicPlayer } from './music-player.js';
 import {
   loadPublicBusinesses,
   loadBusySlots,
@@ -145,6 +147,9 @@ async function render() {
     state.heroTimer = null;
   }
   const route = parseRoute();
+  if (route.view !== 'booking') {
+    destroyMusicPlayer();
+  }
   if (route.view === 'home') {
     setTheme();
     renderHome();
@@ -156,6 +161,7 @@ async function render() {
     setTheme();
     renderAdmin();
   }
+  activatePageEffects(appEl);
 }
 
 // ==========================================
@@ -225,7 +231,8 @@ function renderHeroPhoneSlide(slide) {
   const isDark = slide.themeBg === '#141417';
   const borderCol = isDark ? '#27272a' : '#e4e4e7';
   return `
-    <a href="#/b/${encodeURIComponent(slide.slug)}" style="display:block;width:100%;">
+    <a href="#/b/${encodeURIComponent(slide.slug)}" class="slide-swap" style="display:block;width:100%;">
+      <div class="border-beam-box" style="max-width:352px;margin:0 auto;">
       <div class="phone-frame">
         <div class="phone-screen" style="background:${slide.themeBg};">
           <div class="phone-header" style="border-bottom:2px solid ${slide.accent};">
@@ -262,6 +269,7 @@ function renderHeroPhoneSlide(slide) {
             </div>
           </div>
         </div>
+      </div>
       </div>
     </a>
   `;
@@ -318,7 +326,7 @@ function renderHome() {
               Müşteriniz Instagram'dan veya QR koddan işlemini seçsin, size sadece tek tıkla onaylamak kalsın.
             </p>
             <div class="hero-actions">
-              <a href="#/b/${encodeURIComponent(firstDemoSlug)}" class="btn btn-dark btn-lg">
+              <a href="#/b/${encodeURIComponent(firstDemoSlug)}" class="btn btn-dark btn-lg btn-shimmer">
                 ${icon('wrench', 17)} Canlı Demoyu Aç ${icon('arrowRight', 16)}
               </a>
               <a href="#/admin" class="btn btn-secondary btn-lg">
@@ -351,6 +359,15 @@ function renderHome() {
         </div>
       </div>
     </section>
+
+    <!-- SONSUZ AKAN SEKTÖR ŞERİDİ (MAGIC UI MARQUEE) -->
+    <div class="marquee-strip" aria-hidden="true">
+      <div class="marquee-track">
+        ${['Oto Servis & Sanayi', 'Oto Yıkama & Detailing', 'Berber & Erkek Kuaförü', 'Güzellik Merkezi', 'Reformer Pilates', 'Marangoz & Mobilya', 'Kombi & Klima Servisi', 'Halı & Koltuk Yıkama', 'Diş & Sağlık Kliniği', 'Pet Kuaför',
+          'Oto Servis & Sanayi', 'Oto Yıkama & Detailing', 'Berber & Erkek Kuaförü', 'Güzellik Merkezi', 'Reformer Pilates', 'Marangoz & Mobilya', 'Kombi & Klima Servisi', 'Halı & Koltuk Yıkama', 'Diş & Sağlık Kliniği', 'Pet Kuaför'
+        ].map(lbl => `<span class="marquee-item"><span class="marquee-dot"></span>${lbl}</span>`).join('')}
+      </div>
+    </div>
 
     <!-- CANLI SEKTÖR DEMOLARI -->
     <section class="section" id="sec-demolar">
@@ -641,6 +658,7 @@ async function renderBooking(slug, reloadBusy = true) {
   const sector = SECTORS[business.sector] || SECTORS.berber;
   const br = getBranding(business, sector);
   applyBusinessBranding(business, sector);
+  mountMusicPlayer(br.musicUrl, br.musicTitle || business.name);
 
   if (business.active === false) {
     appEl.innerHTML = `

@@ -1592,3 +1592,282 @@ body.theme-dark .sync-pill {
   color: var(--zinc-300);
   border-color: var(--zinc-800);
 }
+
+/* ============================================================
+   MAGIC UI + ACETERNITY + MOTION PRIMITIVES EFEKT KATMANI
+   ============================================================ */
+
+/* Sayfa geçiş animasyonu */
+.view-enter {
+  animation: viewFadeUp 0.36s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes viewFadeUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Scroll Reveal (Stagger) */
+.reveal-ready {
+  opacity: 0;
+  transform: translateY(18px) scale(0.99);
+  transition: opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1), transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+  transition-delay: var(--reveal-delay, 0ms);
+}
+
+.reveal-ready.is-visible {
+  opacity: 1;
+  transform: translateY(0) scale(1);
+}
+
+/* Hero Aurora / Mesh Ambient Glow */
+.hero-wrap::after {
+  content: '';
+  position: absolute;
+  top: -120px;
+  right: -80px;
+  width: 520px;
+  height: 520px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(234, 88, 12, 0.14) 0%, rgba(2, 132, 199, 0.08) 45%, transparent 70%);
+  filter: blur(40px);
+  pointer-events: none;
+  animation: auroraFloat 10s ease-in-out infinite alternate;
+}
+
+@keyframes auroraFloat {
+  0% { transform: translate(0, 0) scale(1); }
+  100% { transform: translate(-36px, 28px) scale(1.12); }
+}
+
+/* Spotlight Mouse-Tracking Cards */
+.bento-card,
+.biz-card,
+.stat-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.bento-card::before,
+.biz-card::before,
+.stat-card::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  background: radial-gradient(280px circle at var(--mx, 50%) var(--my, 50%), rgba(24, 24, 27, 0.06), transparent 65%);
+}
+
+.bento-card:hover::before,
+.biz-card:hover::before,
+.stat-card:hover::before {
+  opacity: 1;
+}
+
+/* Border Beam (Dönen Işık Çizgisi) */
+.border-beam-box {
+  position: relative;
+  border-radius: 35px;
+  padding: 2px;
+  background: linear-gradient(120deg, rgba(234,88,12,0.55), rgba(2,132,199,0.45), rgba(190,24,93,0.45), rgba(24,24,27,0.2));
+  background-size: 260% 260%;
+  animation: borderBeamFlow 6s ease infinite;
+}
+
+@keyframes borderBeamFlow {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+  100% { background-position: 0% 50%; }
+}
+
+/* Shimmer CTA Button */
+.btn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+
+.btn-shimmer::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -120%;
+  width: 70%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.26), transparent);
+  transform: skewX(-20deg);
+  animation: shimmerSweep 3.4s ease-in-out infinite;
+}
+
+@keyframes shimmerSweep {
+  0%, 60% { left: -120%; }
+  100% { left: 160%; }
+}
+
+/* Slayt geçişi */
+.slide-swap {
+  animation: slideSwapIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes slideSwapIn {
+  from { opacity: 0.35; transform: translateX(14px) scale(0.98); }
+  to { opacity: 1; transform: translateX(0) scale(1); }
+}
+
+/* Sonsuz Akan Sektör Marquee Şeridi (Magic UI Marquee) */
+.marquee-strip {
+  overflow: hidden;
+  border-bottom: 1px solid var(--border);
+  background: #fff;
+  padding: 13px 0;
+  position: relative;
+}
+
+.marquee-strip::before,
+.marquee-strip::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 64px;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.marquee-strip::before { left: 0; background: linear-gradient(90deg, #fff, transparent); }
+.marquee-strip::after { right: 0; background: linear-gradient(270deg, #fff, transparent); }
+
+.marquee-track {
+  display: flex;
+  gap: 28px;
+  width: max-content;
+  animation: marqueeScroll 28s linear infinite;
+}
+
+.marquee-strip:hover .marquee-track { animation-play-state: paused; }
+
+.marquee-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--zinc-600);
+  white-space: nowrap;
+}
+
+.marquee-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--zinc-300);
+}
+
+@keyframes marqueeScroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(-50%); }
+}
+
+/* Yüzen Cam Efektli Mini MP3 Müzik Çalar */
+.music-dock {
+  position: fixed;
+  left: 12px;
+  bottom: 10px;
+  z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 12px 6px 7px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-md);
+  max-width: 215px;
+  transition: transform 0.2s ease, border-color 0.2s ease;
+}
+
+.music-dock:hover { transform: translateY(-2px); }
+.music-dock.is-playing { border-color: var(--brand); }
+
+.music-play-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: none;
+  background: var(--zinc-950);
+  color: #fff;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.music-dock.is-playing .music-play-btn { background: var(--brand); }
+
+.music-meta {
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.music-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--zinc-950);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.music-sub {
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--zinc-500);
+}
+
+.music-eq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.music-eq span {
+  width: 3px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--zinc-400);
+}
+
+.music-eq.playing span {
+  background: var(--brand);
+  animation: eqBounce 0.75s ease-in-out infinite alternate;
+}
+
+.music-eq.playing span:nth-child(2) { animation-delay: 0.2s; }
+.music-eq.playing span:nth-child(3) { animation-delay: 0.4s; }
+
+@keyframes eqBounce {
+  from { height: 3px; }
+  to { height: 13px; }
+}
+
+body.theme-dark .music-dock {
+  background: rgba(20, 20, 23, 0.90);
+  border-color: var(--zinc-800);
+}
+
+body.theme-dark .music-title { color: #fafafa; }
+body.theme-dark .music-sub { color: var(--zinc-400); }
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal-ready, .view-enter, .slide-swap, .marquee-track, .border-beam-box, .btn-shimmer::after, .hero-wrap::after {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

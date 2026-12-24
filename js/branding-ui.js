@@ -16,6 +16,8 @@ export function getBranding(business, sector) {
     logo: b.logo || '',
     banner: b.banner || '',
     bgImage: b.bgImage || '',
+    musicUrl: b.musicUrl || '',
+    musicTitle: b.musicTitle || '',
     theme: b.theme || 'light', // light | dark | warm | custom | image
     bgColor: b.bgColor || '#f4f4f5',
     accentColor: b.accentColor || sector?.color || '#18181b'
@@ -149,6 +151,29 @@ export function renderBrandingEditor(container, initialBranding, { onSave, saveL
         </div>
       </div>
 
+      <!-- ARKA PLAN MÜZİĞİ (MP3) -->
+      <div class="media-upload-box mb-2" style="background:#fff;">
+        <strong style="font-size:13px;">Site Arka Plan Müziği (MP3 — Opsiyonel)</strong>
+        <span class="muted small">Müşteri randevu sayfasının sol altında şık mini müzik çalar çıkar. MP3 dosyası seçebilir (maks. 1,5 MB) veya doğrudan MP3 linki yapıştırabilirsin.</span>
+        <div class="form-row">
+          <div class="form-group" style="margin-bottom:0;">
+            <label>Müzik Başlığı</label>
+            <input id="br-music-title" class="input" style="font-size:13px;padding:8px 10px;" value="${escapeHtml(draft.musicTitle || '')}" placeholder="Örn: Dükkan Ambiyans / Chill Lofi" />
+          </div>
+          <div class="form-group" style="margin-bottom:0;">
+            <label>MP3 Linki (URL)</label>
+            <input id="br-music-url" class="input" style="font-size:13px;padding:8px 10px;" value="${(draft.musicUrl || '').startsWith('data:') ? '' : escapeHtml(draft.musicUrl || '')}" placeholder="https://.../muzik.mp3" />
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:4px;">
+          <label class="btn btn-secondary btn-sm" style="cursor:pointer;">
+            Cihazdan MP3 Seç (≤ 1,5 MB)
+            <input type="file" accept="audio/mpeg,audio/mp3,audio/*" id="br-music-file" style="display:none;" />
+          </label>
+          ${draft.musicUrl ? `<span class="small" style="color:#059669;font-weight:700;">Müzik yüklü</span><button type="button" id="br-music-clear" class="btn btn-danger btn-sm">Müziği Kaldır</button>` : '<span class="small muted">Henüz müzik eklenmedi</span>'}
+        </div>
+      </div>
+
       ${onSave ? `<button type="button" id="br-save-btn" class="btn btn-dark">${escapeHtml(saveLabel)}</button>` : ''}
     `;
 
@@ -224,6 +249,55 @@ export function renderBrandingEditor(container, initialBranding, { onSave, saveL
     if (accentPicker) {
       accentPicker.addEventListener('change', () => {
         draft.accentColor = accentPicker.value;
+        draw();
+      });
+    }
+
+    const musicTitleEl = container.querySelector('#br-music-title');
+    if (musicTitleEl) {
+      musicTitleEl.addEventListener('input', () => {
+        draft.musicTitle = musicTitleEl.value.trim();
+      });
+    }
+
+    const musicUrlEl = container.querySelector('#br-music-url');
+    if (musicUrlEl) {
+      musicUrlEl.addEventListener('change', () => {
+        const v = musicUrlEl.value.trim();
+        if (v) {
+          draft.musicUrl = v;
+          if (!draft.musicTitle) draft.musicTitle = 'İşletme Müziği';
+          showToast('MP3 bağlantısı eklendi!');
+          draw();
+        }
+      });
+    }
+
+    const musicFileEl = container.querySelector('#br-music-file');
+    if (musicFileEl) {
+      musicFileEl.addEventListener('change', () => {
+        const file = musicFileEl.files?.[0];
+        if (!file) return;
+        if (file.size > 1.5 * 1024 * 1024) {
+          showToast('MP3 dosyası 1,5 MB üstünde. Daha küçük dosya seçin veya MP3 URL yapıştırın.', 'error');
+          return;
+        }
+        const reader = new FileReader();
+        reader.onload = () => {
+          draft.musicUrl = reader.result;
+          if (!draft.musicTitle) draft.musicTitle = file.name.replace(/\.[^.]+$/, '');
+          showToast('MP3 dosyası yüklendi!');
+          draw();
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    const musicClearEl = container.querySelector('#br-music-clear');
+    if (musicClearEl) {
+      musicClearEl.addEventListener('click', () => {
+        draft.musicUrl = '';
+        draft.musicTitle = '';
         draw();
       });
     }
