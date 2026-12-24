@@ -1,4 +1,5 @@
 import { SECTORS } from './templates.js';
+import { icon, sectorIcon } from './icons.js';
 import {
   loadPublicBusinesses,
   loadBusySlots,
@@ -42,7 +43,7 @@ let state = {
   businesses: [],
   localAppointments: [],
   mode: 'local',
-  // Oturum boyunca doğrulanan PIN'ler (businessId -> pin)
+  homeSectorFilter: 'all',
   panelPins: new Map(),
   panelAppointments: new Map(),
   adminPinSession: null,
@@ -62,7 +63,7 @@ let state = {
   adminTab: 'businesses'
 };
 
-function setTheme(color = '#0f172a', colorDark = '#020617', bgTint = '#f1f5f9') {
+function setTheme(color = '#18181b', colorDark = '#09090b', bgTint = '#f4f4f5') {
   const root = document.documentElement.style;
   root.setProperty('--brand', color);
   root.setProperty('--brand-dark', colorDark);
@@ -132,80 +133,312 @@ async function render() {
 }
 
 // ==========================================
-// 1. VİTRİN / DEMO SEÇİCİ (#/)
+// 1. PROFESYONEL VİTRİN / LANDING (#/)
 // ==========================================
 function renderHome() {
   const activeBusinesses = state.businesses.filter(b => b.active !== false);
-  const modeLabel = state.mode === 'cloud' ? '☁️ Bulut (RLS Güvenli)' : '💾 Yerel Demo Modu';
+  const filteredBiz = state.homeSectorFilter === 'all'
+    ? activeBusinesses
+    : activeBusinesses.filter(b => b.sector === state.homeSectorFilter);
+
+  const modePill = state.mode === 'cloud'
+    ? `<span class="mode-pill cloud">${icon('cloud', 14)} Canlı Bulut</span>`
+    : `<span class="mode-pill">${icon('shield', 14)} Demo Modu</span>`;
 
   appEl.innerHTML = `
     <header class="topbar">
       <div class="topbar-inner">
         <a href="#/" class="logo-mark">
-          <span class="logo-badge">📅</span>
+          <span class="logo-badge">${icon('calendar', 17)}</span>
           <span>RandevuPro</span>
         </a>
+        <nav class="nav-links">
+          <a href="#demolar" id="nav-demolar">Canlı Demolar</a>
+          <a href="#ozellikler" id="nav-ozellikler">Özellikler</a>
+          <a href="#nasil-calisir" id="nav-nasil">Nasıl Çalışır?</a>
+        </nav>
         <div style="display:flex;align-items:center;gap:8px;">
-          <span class="mode-pill ${state.mode === 'cloud' ? 'cloud' : ''}">${modeLabel}</span>
-          <a href="#/admin" class="btn btn-primary btn-sm">⚙️ Yönetici</a>
+          ${modePill}
+          <a href="#/admin" class="btn btn-dark btn-sm">${icon('settings', 15)} Yönetici</a>
         </div>
       </div>
     </header>
 
-    <main class="container">
-      <section class="hero">
-        <span class="hero-badge">📍 Silivri & Çevresi · Çok Sektörlü Akıllı Randevu v2</span>
-        <h1>Tek Sistem, 5 Farklı Sektör.<br/>2 Dakikada Yeni Dükkan Aç.</h1>
-        <p>Oto sanayi, oto yıkama, berber, güzellik merkezi ve pilates/klinikler için sıfır maliyetli, çifte randevu korumalı, çevrimdışı vektörel QR ve WhatsApp destekli randevu sistemi.</p>
-        <div class="hero-actions">
-          <a href="#/b/usta-eller-oto" class="btn btn-white btn-lg">🔧 Oto Sanayi Demosunu Dene</a>
-          <a href="#/admin" class="btn btn-ghost-white btn-lg">➕ Yeni Dükkan Oluştur</a>
-        </div>
-      </section>
-
-      <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;flex-wrap:wrap;gap:8px;">
-        <h2 style="margin:0;font-size:19px;font-weight:800;">Canlı İşletme Demoları (${activeBusinesses.length})</h2>
-        <span class="muted small">Esnaf paneli demo şifresi: <strong>1234</strong></span>
-      </div>
-
-      <div class="grid-cards">
-        ${activeBusinesses.map(b => {
-          const sec = SECTORS[b.sector] || SECTORS.berber;
-          const aptCount = state.localAppointments.filter(a => a.businessId === b.id && a.status !== 'cancelled').length;
-          return `
-            <div class="card biz-card">
-              <div>
-                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
-                  <span class="sector-pill" style="background:${sec.bgTint};color:${sec.color};">
-                    ${sec.icon} ${escapeHtml(sec.name)}
-                  </span>
-                  ${state.mode === 'local' ? `<span class="muted small">${aptCount} randevu</span>` : `<span class="muted small">🛡️ Canlı</span>`}
-                </div>
-                <h3 class="biz-title">${escapeHtml(b.name)}</h3>
-                <p class="biz-desc">${escapeHtml(b.tagline || '')}</p>
-                <div class="biz-meta">
-                  <span>📍 ${escapeHtml(b.address || '')}</span>
-                  <span>🛠️ ${b.services.length} hazır işlem · ⏰ ${b.workHours.start}–${b.workHours.end}${b.workHours.breakStart ? ` (Mola ${b.workHours.breakStart}–${b.workHours.breakEnd})` : ''}</span>
-                </div>
-              </div>
-              <div class="biz-actions">
-                <a href="#/b/${encodeURIComponent(b.slug)}" class="btn btn-primary btn-sm" style="background:${sec.color};">📅 Müşteri Ekranı</a>
-                <a href="#/panel/${encodeURIComponent(b.slug)}" class="btn btn-secondary btn-sm">🏪 Esnaf Paneli</a>
-              </div>
+    <!-- SPLIT HERO -->
+    <section class="hero-wrap">
+      <div class="container">
+        <div class="hero-grid">
+          <div>
+            <div class="hero-eyebrow">
+              <span class="live-dot"></span>
+              Silivri & Çevresi Yerel İşletmeler İçin Akıllı Randevu
             </div>
-          `;
-        }).join('')}
-      </div>
+            <h1 class="hero-title">
+              Telefon trafiğini bitirin.<br/>
+              <span>Randevular 7/24 aksın.</span>
+            </h1>
+            <p class="hero-desc">
+              Oto servis, oto yıkama, berber, güzellik merkezi ve klinikler için özel tasarlandı.
+              Müşteriniz Instagram'dan veya QR koddan işlemini seçsin, size sadece tek tıkla onaylamak kalsın.
+            </p>
+            <div class="hero-actions">
+              <a href="#/b/usta-eller-oto" class="btn btn-dark btn-lg">
+                ${icon('wrench', 17)} Oto Sanayi Demosunu Aç ${icon('arrowRight', 16)}
+              </a>
+              <a href="#/admin" class="btn btn-secondary btn-lg">
+                ${icon('plus', 17)} 2 Dakikada Dükkan Aç
+              </a>
+            </div>
+            <div class="trust-row">
+              <span class="trust-item">${icon('checkCircle', 16)} Aylık SMS ücreti yok</span>
+              <span class="trust-item">${icon('checkCircle', 16)} Çifte randevu korumalı</span>
+              <span class="trust-item">${icon('checkCircle', 16)} Telefona uygulama gibi kurulur</span>
+            </div>
+          </div>
 
-      <div class="card mt-2" style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;">
-        <div>
-          <strong style="font-size:15px;">Sahada Satışa Hazır mısın?</strong>
-          <p class="muted small" style="margin:4px 0 0;">Yönetici panelinden 2 dakikada gideceğin dükkanın adını ve sektörünü ekle, telefonundan kendi canlı randevu sayfasını ve çevrimdışı QR posterini göster.</p>
+          <!-- CANLI TELEFON ÖNİZLEME MAKETİ -->
+          <div>
+            <a href="#/b/usta-eller-oto" style="display:block;">
+              <div class="phone-frame">
+                <div class="phone-screen">
+                  <div class="phone-header">
+                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                      <span style="font-size:11px;font-weight:700;color:#fb923c;letter-spacing:0.05em;text-transform:uppercase;">Oto Servis & Sanayi</span>
+                      <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#a1a1aa;"><span class="live-dot" style="width:6px;height:6px;"></span> Açık</span>
+                    </div>
+                    <div style="font-weight:800;font-size:16px;letter-spacing:-0.02em;">Usta Eller Oto Servis</div>
+                    <div style="font-size:11.5px;color:#a1a1aa;margin-top:2px;">Silivri Sanayi Sitesi B Blok No:14</div>
+                  </div>
+                  <div class="phone-body">
+                    <div style="font-size:11px;font-weight:700;color:#71717a;text-transform:uppercase;letter-spacing:0.06em;">1. İşlem Seçimi</div>
+                    <div class="mock-row active">
+                      <div>
+                        <div style="font-weight:700;color:#09090b;">Periyodik Yağ & Filtre</div>
+                        <div style="font-size:11px;color:#71717a;">60 dk · Ahmet Usta</div>
+                      </div>
+                      <strong class="tabular" style="color:#ea580c;">2.500 ₺</strong>
+                    </div>
+                    <div class="mock-row">
+                      <div>
+                        <div style="font-weight:700;color:#09090b;">Fren Balata & Disk</div>
+                        <div style="font-size:11px;color:#71717a;">90 dk · Lift 2</div>
+                      </div>
+                      <strong class="tabular" style="color:#09090b;">3.200 ₺</strong>
+                    </div>
+                    <div style="font-size:11px;font-weight:700;color:#71717a;text-transform:uppercase;letter-spacing:0.06em;margin-top:4px;">2. Müsait Saatler (Bugün)</div>
+                    <div class="mock-slots">
+                      <div class="mock-slot busy">10:00</div>
+                      <div class="mock-slot selected">11:30</div>
+                      <div class="mock-slot">14:00</div>
+                      <div class="mock-slot">15:30</div>
+                    </div>
+                    <div style="background:#09090b;color:#fff;text-align:center;padding:10px;border-radius:10px;font-weight:700;font-size:12.5px;margin-top:4px;">
+                      Randevuyu Onayla & WhatsApp'a Gönder →
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </a>
+          </div>
         </div>
-        <a href="#/admin" class="btn btn-primary">Süper Admin'e Git →</a>
       </div>
-    </main>
+    </section>
+
+    <!-- CANLI SEKTÖR DEMOLARI -->
+    <section class="section" id="sec-demolar">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">Canlı İşletme Demoları</div>
+            <h2 class="section-title">5 farklı sektör için anında hazır şablonlar</h2>
+          </div>
+          <span class="muted small">Esnaf paneli demo PIN: <strong style="color:var(--zinc-900);">1234</strong></span>
+        </div>
+
+        <div class="filter-bar">
+          <button class="filter-pill ${state.homeSectorFilter === 'all' ? 'active' : ''}" data-hfilter="all">
+            Tümü (${activeBusinesses.length})
+          </button>
+          ${Object.values(SECTORS).map(s => `
+            <button class="filter-pill ${state.homeSectorFilter === s.id ? 'active' : ''}" data-hfilter="${s.id}">
+              ${sectorIcon(s.id, 14)} ${escapeHtml(s.shortName)}
+            </button>
+          `).join('')}
+        </div>
+
+        <div class="grid-cards">
+          ${filteredBiz.map(b => {
+            const sec = SECTORS[b.sector] || SECTORS.berber;
+            const previewServices = b.services.slice(0, 2);
+            const restCount = Math.max(0, b.services.length - 2);
+            return `
+              <div class="card biz-card">
+                <div class="biz-card-banner" style="background:${sec.color};"></div>
+                <div class="biz-card-inner">
+                  <div>
+                    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px;">
+                      <div style="display:flex;align-items:center;gap:12px;">
+                        <div class="biz-icon-box" style="background:${sec.bgTint};color:${sec.color};">
+                          ${sectorIcon(b.sector, 20)}
+                        </div>
+                        <div>
+                          <div style="font-size:11.5px;font-weight:700;color:${sec.color};">${escapeHtml(sec.name)}</div>
+                          <h3 class="biz-title">${escapeHtml(b.name)}</h3>
+                        </div>
+                      </div>
+                    </div>
+
+                    <p class="biz-desc">${escapeHtml(b.tagline || '')}</p>
+
+                    <div class="biz-service-tags mt-2">
+                      ${previewServices.map(s => `<span class="mini-tag">${escapeHtml(s.name)}</span>`).join('')}
+                      ${restCount > 0 ? `<span class="mini-tag">+${restCount} işlem</span>` : ''}
+                    </div>
+                  </div>
+
+                  <div>
+                    <div class="biz-meta mb-2">
+                      <span>${icon('mapPin', 14)} ${escapeHtml(b.address || '')}</span>
+                      <span>${icon('clock', 14)} ${b.workHours.start} – ${b.workHours.end}${b.workHours.breakStart ? ` · Mola ${b.workHours.breakStart}–${b.workHours.breakEnd}` : ''}</span>
+                    </div>
+                    <div class="biz-actions">
+                      <a href="#/b/${encodeURIComponent(b.slug)}" class="btn btn-dark btn-sm">
+                        ${icon('calendar', 14)} Müşteri Ekranı
+                      </a>
+                      <a href="#/panel/${encodeURIComponent(b.slug)}" class="btn btn-secondary btn-sm">
+                        ${icon('store', 14)} Esnaf Paneli
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    </section>
+
+    <!-- BENTO GRID: NEDEN RANDEVUPRO? -->
+    <section class="section section-alt" id="sec-ozellikler">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">Kurumsal Altyapı</div>
+            <h2 class="section-title">Gerçek esnafın günlük işine göre tasarlandı</h2>
+          </div>
+        </div>
+
+        <div class="bento-grid">
+          <div class="bento-card">
+            <div class="bento-icon">${icon('shield', 20)}</div>
+            <h3>Çifte Randevu Engeli</h3>
+            <p>Aynı saat ve ustaya iki müşteri aynı anda randevu alamaz. Öğle molası ve işlem arası hazırlık payı otomatik hesaplanır.</p>
+          </div>
+          <div class="bento-card">
+            <div class="bento-icon">${icon('message', 20)}</div>
+            <h3>0 TL WhatsApp Akışı</h3>
+            <p>Aylık SMS paketi veya API ücreti yok. Tek dokunuşla "Randevunuzu hatırlatırız" veya sanayide "Aracınız hazır" mesajı gönderin.</p>
+          </div>
+          <div class="bento-card">
+            <div class="bento-icon">${icon('car', 20)}</div>
+            <h3>Plaka & Müşteri Hafızası</h3>
+            <p>Plakayı veya telefonu yazın; o aracın daha önce hangi işlemleri yaptırdığını ve randevuya gelmeme (no-show) geçmişini görün.</p>
+          </div>
+          <div class="bento-card">
+            <div class="bento-icon">${icon('qr', 20)}</div>
+            <h3>Çevrimdışı Vektörel QR Poster</h3>
+            <p>Her dükkan için tek tıkla A5/A4 baskıya hazır cam posteri üretilir. İnternet olmadan bile keskin vektörel QR oluşturur.</p>
+          </div>
+          <div class="bento-card">
+            <div class="bento-icon">${icon('clock', 20)}</div>
+            <h3>Öğle Molası & Tampon Süre</h3>
+            <p>Kapalı günleri, öğle arasını ve iki işlem arası temizlik/hazırlık dakikasını esnaf kendi panelinden 10 saniyede ayarlar.</p>
+          </div>
+          <div class="bento-card">
+            <div class="bento-icon">${icon('smartphone', 20)}</div>
+            <h3>Uygulama Gibi Çalışır (PWA)</h3>
+            <p>App Store veya Google Play beklemeden dükkan sahibinin telefonuna ana ekran ikonu olarak eklenir, anında açılır.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- NASIL ÇALIŞIR -->
+    <section class="section" id="sec-nasil">
+      <div class="container">
+        <div class="section-head">
+          <div>
+            <div class="section-kicker">3 Adımda Kurulum</div>
+            <h2 class="section-title">Aynı gün içinde dükkanınızda yayında</h2>
+          </div>
+        </div>
+        <div class="steps-grid">
+          <div class="step-card">
+            <div class="step-badge">1</div>
+            <h3 style="margin:0 0 6px;font-size:15.5px;font-weight:800;">İşletmenizi Oluşturuyoruz</h3>
+            <p class="muted small" style="margin:0;">Sektörünüze göre tüm hizmetler, fiyatlar, ustalar ve çalışma saatleri 5 dakikada tanımlanır.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-badge">2</div>
+            <h3 style="margin:0 0 6px;font-size:15.5px;font-weight:800;">Link & QR Cam Posteri</h3>
+            <p class="muted small" style="margin:0;">Özel randevu linkiniz Instagram biyografinize, baskıya hazır QR posteriniz dükkan camına konur.</p>
+          </div>
+          <div class="step-card">
+            <div class="step-badge">3</div>
+            <h3 style="margin:0 0 6px;font-size:15.5px;font-weight:800;">Tek Ekrandan Yönetim</h3>
+            <p class="muted small" style="margin:0;">Gelen randevuları telefonunuzdan onaylayın, WhatsApp hatırlatma atın, aylık cironuzu takip edin.</p>
+          </div>
+        </div>
+
+        <!-- SATIŞ / TEKLİF BANNERI -->
+        <div class="cta-banner" style="margin-top:40px;">
+          <div>
+            <div style="font-size:12px;font-weight:700;color:#a1a1aa;text-transform:uppercase;letter-spacing:0.08em;margin-bottom:8px;">Silivri Yerel Kurulum</div>
+            <h2>İşletmenize özel canlı demoyu 2 dakikada hazırlayalım</h2>
+            <p>Kendi dükkan adınız, hizmetleriniz ve QR posterinizle hemen test edin. Kurulum, eğitim ve dükkan camı QR posteri dahil.</p>
+          </div>
+          <div class="cta-price-box">
+            <div style="font-size:12px;color:#a1a1aa;font-weight:600;">Anahtar Teslim Kurulum</div>
+            <div style="font-size:28px;font-weight:800;letter-spacing:-0.03em;margin:4px 0 12px;">Aylık Gizli Ücret Yok</div>
+            <a href="#/admin" class="btn btn-white btn-block">
+              ${icon('zap', 16)} Hemen Demo Dükkan Aç
+            </a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <div class="container" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;">
+        <div class="logo-mark" style="font-size:14.5px;">
+          <span class="logo-badge" style="width:26px;height:26px;">${icon('calendar', 14)}</span>
+          <span>RandevuPro · Silivri</span>
+        </div>
+        <div>Çok Sektörlü Akıllı Randevu & Müşteri Yönetim Sistemi</div>
+      </div>
+    </footer>
   `;
+
+  // Smooth scroll linkleri (hash router ile çakışmasın diye)
+  const bindScroll = (linkId, targetId) => {
+    const el = document.getElementById(linkId);
+    if (el) {
+      el.addEventListener('click', e => {
+        e.preventDefault();
+        document.getElementById(targetId)?.scrollIntoView({ behavior: 'smooth' });
+      });
+    }
+  };
+  bindScroll('nav-demolar', 'sec-demolar');
+  bindScroll('nav-ozellikler', 'sec-ozellikler');
+  bindScroll('nav-nasil', 'sec-nasil');
+
+  appEl.querySelectorAll('[data-hfilter]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.homeSectorFilter = btn.dataset.hfilter;
+      renderHome();
+    });
+  });
 }
 
 // ==========================================
@@ -217,10 +450,10 @@ async function renderBooking(slug, reloadBusy = true) {
     setTheme();
     appEl.innerHTML = `
       <main class="container-narrow">
-        <div class="card empty-state" style="margin-top:40px;">
+        <div class="card empty-state" style="margin-top:48px;">
           <h2>İşletme bulunamadı</h2>
           <p>Bu randevu linki geçersiz veya kaldırılmış olabilir.</p>
-          <a href="#/" class="btn btn-primary mt-1">Ana Sayfaya Dön</a>
+          <a href="#/" class="btn btn-dark mt-1">Ana Sayfaya Dön</a>
         </div>
       </main>`;
     return;
@@ -232,7 +465,7 @@ async function renderBooking(slug, reloadBusy = true) {
   if (business.active === false) {
     appEl.innerHTML = `
       <main class="container-narrow">
-        <div class="card empty-state" style="margin-top:40px;">
+        <div class="card empty-state" style="margin-top:48px;">
           <h2>${escapeHtml(business.name)}</h2>
           <p>Online randevu sistemi geçici olarak pasif durumdadır. Lütfen telefonla ulaşın.</p>
           <p><strong>${escapeHtml(business.phone || '')}</strong></p>
@@ -286,34 +519,42 @@ async function renderBooking(slug, reloadBusy = true) {
     <div class="biz-hero">
       <div class="biz-hero-inner">
         <div class="biz-hero-top">
-          <a href="#/" class="hero-chip">← Demolar</a>
-          <a href="#/panel/${encodeURIComponent(business.slug)}" class="hero-chip">🏪 Esnaf Paneli</a>
+          <a href="#/" class="hero-chip">${icon('arrowLeft', 14)} Tüm Demolar</a>
+          <a href="#/panel/${encodeURIComponent(business.slug)}" class="hero-chip">${icon('store', 14)} Esnaf Paneli</a>
         </div>
-        <h1>${sector.icon} ${escapeHtml(business.name)}</h1>
-        <p>${escapeHtml(business.tagline || '')}</p>
+        <div class="biz-profile-row">
+          <div class="biz-avatar">${sectorIcon(business.sector, 24)}</div>
+          <div>
+            <h1>${escapeHtml(business.name)}</h1>
+            <p>${escapeHtml(business.tagline || '')}</p>
+          </div>
+        </div>
         <div class="biz-hero-chips">
-          ${business.address ? `<a href="${escapeHtml(business.mapsUrl || '#')}" target="_blank" class="hero-chip">📍 ${escapeHtml(business.address)}</a>` : ''}
-          ${business.phone ? `<a href="tel:${escapeHtml(business.phone)}" class="hero-chip">📞 ${escapeHtml(business.phone)}</a>` : ''}
-          <span class="hero-chip">⏰ ${business.workHours.start} – ${business.workHours.end}</span>
+          ${business.address ? `<a href="${escapeHtml(business.mapsUrl || '#')}" target="_blank" class="hero-chip">${icon('mapPin', 14)} ${escapeHtml(business.address)}</a>` : ''}
+          ${business.phone ? `<a href="tel:${escapeHtml(business.phone)}" class="hero-chip">${icon('phone', 14)} ${escapeHtml(business.phone)}</a>` : ''}
+          <span class="hero-chip">${icon('clock', 14)} ${business.workHours.start} – ${business.workHours.end}</span>
         </div>
       </div>
     </div>
 
-    <main class="container-narrow" style="padding-bottom: 40px;">
+    <main class="container-narrow" style="padding-bottom: 48px;">
       <!-- ADIM 1: İŞLEM SEÇİMİ -->
       <section class="card">
         <h2 class="step-heading"><span class="step-num">1</span> Yapılacak İşlemi Seçin</h2>
-        <p class="muted small mb-1">Birden fazla işlem seçebilirsiniz; süre ve tahmini tutar otomatik hesaplanır.</p>
+        <p class="muted small mb-2">Birden fazla işlem seçebilirsiniz; süre ve tahmini tutar otomatik hesaplanır.</p>
         <div class="service-list">
           ${business.services.map(s => {
             const isSelected = state.booking.selectedServiceIds.includes(s.id);
             return `
               <div class="service-item ${isSelected ? 'selected' : ''}" data-service-id="${escapeHtml(s.id)}">
                 <div style="display:flex;align-items:center;gap:12px;">
-                  <div class="check-circle">${isSelected ? '✓' : ''}</div>
+                  <div class="check-circle">${isSelected ? icon('check', 13) : ''}</div>
                   <div>
                     <div class="service-name">${escapeHtml(s.name)}</div>
-                    <div class="service-meta">${s.category ? escapeHtml(s.category) + ' · ' : ''}⏱️ ${formatDuration(s.duration)}</div>
+                    <div class="service-meta">
+                      ${s.category ? `<span>${escapeHtml(s.category)}</span><span>·</span>` : ''}
+                      <span>${icon('clock', 12)} ${formatDuration(s.duration)}</span>
+                    </div>
                   </div>
                 </div>
                 ${business.showPrices !== false ? `<div class="service-price">${formatPrice(s.price)}</div>` : ''}
@@ -357,14 +598,13 @@ async function renderBooking(slug, reloadBusy = true) {
             </button>
           `).join('')}
         </div>
-        ${business.workHours?.breakStart ? `<p class="muted small mt-1">Öğle molası: ${business.workHours.breakStart}–${business.workHours.breakEnd} arası kapalıdır.</p>` : ''}
+        ${business.workHours?.breakStart ? `<p class="muted small mt-2">Öğle molası: ${business.workHours.breakStart}–${business.workHours.breakEnd} arası kapalıdır.</p>` : ''}
       </section>
 
       <!-- ADIM 4: MÜŞTERİ & ARAÇ BİLGİLERİ -->
       <section class="card">
         <h2 class="step-heading"><span class="step-num">${business.staff?.length ? 4 : 3}</span> Bilgilerinizi Girin</h2>
         <form id="booking-form">
-          <!-- Spam bot koruması (görünmez honeypot alanı) -->
           <input id="hp-website" type="text" tabindex="-1" autocomplete="off" style="position:absolute;left:-9999px;opacity:0;height:0;width:0;" />
 
           <div class="form-row">
@@ -401,15 +641,15 @@ async function renderBooking(slug, reloadBusy = true) {
 
           <div class="sticky-bar">
             <div>
-              <div style="font-size:12px;opacity:0.8;">
-                ${selectedServices.length ? `${selectedServices.length} işlem · ${formatDuration(totalDuration)}` : 'İşlem seçilmedi'}
+              <div style="font-size:12px;color:#a1a1aa;">
+                ${selectedServices.length ? `${selectedServices.length} işlem · ${formatDuration(totalDuration)}` : 'Henüz işlem seçilmedi'}
               </div>
-              <div style="font-size:16px;font-weight:800;">
+              <div class="tabular" style="font-size:16px;font-weight:800;">
                 ${business.showPrices !== false && totalPrice > 0 ? formatPrice(totalPrice) : (state.booking.selectedTime ? `${state.booking.selectedTime}` : 'Saat seçin')}
               </div>
             </div>
             <button type="submit" id="btn-submit-booking" class="btn btn-white btn-lg" ${(!selectedServices.length || !state.booking.selectedTime) ? 'disabled' : ''}>
-              Randevuyu Onayla ✓
+              Randevuyu Onayla ${icon('check', 16)}
             </button>
           </div>
         </form>
@@ -453,7 +693,6 @@ async function renderBooking(slug, reloadBusy = true) {
   const form = document.getElementById('booking-form');
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    // Honeypot & spam hız sınırı
     if (document.getElementById('hp-website')?.value) return;
     if (Date.now() - state.lastBookingAt < 15000) {
       return showToast('Lütfen yeni bir randevu için birkaç saniye bekleyin.', 'error');
@@ -507,7 +746,7 @@ async function renderBooking(slug, reloadBusy = true) {
         await renderBooking(slug, true);
       } else {
         submitBtn.disabled = false;
-        submitBtn.textContent = 'Randevuyu Onayla ✓';
+        submitBtn.innerHTML = `Randevuyu Onayla ${icon('check', 16)}`;
       }
     }
   });
@@ -518,33 +757,38 @@ function renderBookingSuccess(business, sector, apt) {
   appEl.innerHTML = `
     <div class="biz-hero">
       <div class="biz-hero-inner">
-        <h1>${sector.icon} ${escapeHtml(business.name)}</h1>
-        <p>${escapeHtml(business.address || '')}</p>
+        <div class="biz-profile-row">
+          <div class="biz-avatar">${sectorIcon(business.sector, 24)}</div>
+          <div>
+            <h1>${escapeHtml(business.name)}</h1>
+            <p>${escapeHtml(business.address || '')}</p>
+          </div>
+        </div>
       </div>
     </div>
 
     <main class="container-narrow">
       <div class="card success-box">
-        <div class="success-icon">✓</div>
-        <h2 style="margin:0 0 6px;">Randevunuz Alındı!</h2>
-        <div style="display:inline-block;background:var(--brand-tint);color:var(--brand);font-weight:800;font-size:15px;padding:6px 14px;border-radius:999px;margin:6px 0 10px;">
-          🔖 Takip Kodu: ${escapeHtml(apt.bookingCode || '-')}
+        <div class="success-icon">${icon('checkCircle', 28)}</div>
+        <h2 style="margin:0 0 8px;letter-spacing:-0.02em;">Randevunuz Alındı</h2>
+        <div class="tabular" style="display:inline-block;background:var(--zinc-100);color:var(--zinc-900);border:1px solid var(--border);font-weight:800;font-size:14px;padding:5px 14px;border-radius:999px;margin-bottom:10px;">
+          Takip Kodu: ${escapeHtml(apt.bookingCode || '-')}
         </div>
-        <p class="muted" style="margin:0;">Aşağıdaki butondan tek tıkla WhatsApp üzerinden işletmeye bildirebilirsiniz.</p>
+        <p class="muted small" style="margin:0;">Aşağıdaki butondan tek tıkla WhatsApp üzerinden işletmeye bildirebilirsiniz.</p>
 
         <div class="summary-table">
           <div class="summary-row"><span>Müşteri</span><span>${escapeHtml(apt.customerName)}</span></div>
-          <div class="summary-row"><span>Tarih & Saat</span><span>${formatTurkishDate(apt.date)} · ${apt.time}</span></div>
+          <div class="summary-row"><span>Tarih & Saat</span><span class="tabular">${formatTurkishDate(apt.date)} · ${apt.time}</span></div>
           <div class="summary-row"><span>İşlemler</span><span>${escapeHtml(apt.services.map(s => s.name).join(', '))}</span></div>
           ${apt.staff ? `<div class="summary-row"><span>${escapeHtml(sector.staffLabel)}</span><span>${escapeHtml(apt.staff)}</span></div>` : ''}
-          ${apt.extra?.plate ? `<div class="summary-row"><span>Plaka</span><span>${escapeHtml(apt.extra.plate)}</span></div>` : ''}
+          ${apt.extra?.plate ? `<div class="summary-row"><span>Plaka</span><span class="tabular">${escapeHtml(apt.extra.plate)}</span></div>` : ''}
           ${apt.extra?.vehicle ? `<div class="summary-row"><span>Araç</span><span>${escapeHtml(apt.extra.vehicle)}</span></div>` : ''}
-          ${business.showPrices !== false ? `<div class="summary-row"><span>Tahmini Tutar</span><span>${formatPrice(apt.totalPrice)} (${formatDuration(apt.totalDuration)})</span></div>` : ''}
+          ${business.showPrices !== false ? `<div class="summary-row"><span>Tahmini Tutar</span><span class="tabular">${formatPrice(apt.totalPrice)} (${formatDuration(apt.totalDuration)})</span></div>` : ''}
         </div>
 
         <div style="display:flex;flex-direction:column;gap:10px;">
-          <a href="${wpUrl}" target="_blank" class="btn btn-whatsapp btn-lg btn-block">💬 WhatsApp'tan İşletmeye Gönder</a>
-          <button type="button" id="btn-ics" class="btn btn-secondary btn-block">📅 Telefon Takvimine Ekle (.ics)</button>
+          <a href="${wpUrl}" target="_blank" class="btn btn-whatsapp btn-lg btn-block">${icon('message', 17)} WhatsApp'tan İşletmeye Gönder</a>
+          <button type="button" id="btn-ics" class="btn btn-secondary btn-block">${icon('calendar', 16)} Telefon Takvimine Ekle (.ics)</button>
           <button type="button" id="btn-new-booking" class="btn btn-outline btn-block">Yeni Randevu Oluştur</button>
         </div>
       </div>
@@ -567,7 +811,7 @@ async function renderPanel(slug) {
   const business = state.businesses.find(b => b.slug === slug);
   if (!business) {
     setTheme();
-    appEl.innerHTML = `<main class="container-narrow"><div class="card empty-state" style="margin-top:40px;"><h2>İşletme bulunamadı</h2><a href="#/" class="btn btn-primary">Ana Sayfa</a></div></main>`;
+    appEl.innerHTML = `<main class="container-narrow"><div class="card empty-state" style="margin-top:48px;"><h2>İşletme bulunamadı</h2><a href="#/" class="btn btn-dark">Ana Sayfa</a></div></main>`;
     return;
   }
 
@@ -579,21 +823,21 @@ async function renderPanel(slug) {
     appEl.innerHTML = `
       <header class="topbar">
         <div class="topbar-inner">
-          <a href="#/" class="logo-mark"><span class="logo-badge">${sector.icon}</span><span>${escapeHtml(business.name)}</span></a>
+          <a href="#/" class="logo-mark"><span class="logo-badge" style="background:${sector.color};">${sectorIcon(business.sector, 16)}</span><span>${escapeHtml(business.name)}</span></a>
           <a href="#/b/${encodeURIComponent(business.slug)}" class="btn btn-secondary btn-sm">Müşteri Ekranı</a>
         </div>
       </header>
       <main class="container-narrow">
         <div class="card pin-card">
-          <div style="font-size:38px;margin-bottom:8px;">🔐</div>
-          <h2 style="margin:0 0 6px;">Esnaf Paneli Girişi</h2>
+          <div class="bento-icon" style="margin:0 auto 14px;width:48px;height:48px;">${icon('lock', 22)}</div>
+          <h2 style="margin:0 0 6px;letter-spacing:-0.02em;">Esnaf Paneli Girişi</h2>
           <p class="muted small mb-2">
             ${escapeHtml(business.name)} yönetim paneli için PIN kodunu girin.
-            ${state.mode === 'local' ? `<br/>(Demo PIN: <strong>${escapeHtml(business.pin || '1234')}</strong>)` : ''}
+            ${state.mode === 'local' ? `<br/>Demo PIN: <strong style="color:var(--zinc-900);">${escapeHtml(business.pin || '1234')}</strong>` : ''}
           </p>
           <form id="panel-pin-form">
-            <input id="pin-input" class="input" type="password" inputmode="numeric" placeholder="PIN kodu" style="text-align:center;font-size:20px;letter-spacing:0.3em;margin-bottom:12px;" autofocus />
-            <button type="submit" class="btn btn-primary btn-lg btn-block">Giriş Yap</button>
+            <input id="pin-input" class="input tabular" type="password" inputmode="numeric" placeholder="PIN kodu" style="text-align:center;font-size:20px;letter-spacing:0.3em;margin-bottom:12px;" autofocus />
+            <button type="submit" class="btn btn-dark btn-lg btn-block">Giriş Yap</button>
           </form>
         </div>
       </main>
@@ -613,7 +857,6 @@ async function renderPanel(slug) {
     return;
   }
 
-  // Güncel randevuları çek
   try {
     const freshApts = await loadPanelAppointments(business.id, activePin);
     state.panelAppointments.set(business.id, freshApts);
@@ -635,17 +878,17 @@ async function renderPanel(slug) {
     <header class="topbar">
       <div class="topbar-inner">
         <a href="#/" class="logo-mark">
-          <span class="logo-badge">${sector.icon}</span>
+          <span class="logo-badge" style="background:${sector.color};">${sectorIcon(business.sector, 16)}</span>
           <span>${escapeHtml(business.name)}</span>
         </a>
-        <div style="display:flex;gap:6px;">
-          <a href="#/b/${encodeURIComponent(business.slug)}" class="btn btn-outline btn-sm">Müşteri Linki</a>
-          <button type="button" id="btn-copy-link" class="btn btn-primary btn-sm">📋 Link Kopyala</button>
+        <div style="display:flex;gap:8px;">
+          <a href="#/b/${encodeURIComponent(business.slug)}" class="btn btn-secondary btn-sm">Müşteri Linki</a>
+          <button type="button" id="btn-copy-link" class="btn btn-dark btn-sm">${icon('copy', 14)} Kopyala</button>
         </div>
       </div>
     </header>
 
-    <main class="container">
+    <main class="container" style="padding-bottom:48px;">
       <div class="stats-grid">
         <div class="stat-card">
           <div class="stat-label">Bugünkü Randevu</div>
@@ -666,10 +909,10 @@ async function renderPanel(slug) {
       </div>
 
       <div class="tabs">
-        <button class="tab-btn ${state.panelTab === 'appointments' ? 'active' : ''}" data-ptab="appointments">📋 Randevular</button>
-        <button class="tab-btn ${state.panelTab === 'quickadd' ? 'active' : ''}" data-ptab="quickadd">➕ Telefon Randevusu</button>
-        <button class="tab-btn ${state.panelTab === 'history' ? 'active' : ''}" data-ptab="history">🔎 Müşteri / Plaka</button>
-        <button class="tab-btn ${state.panelTab === 'settings' ? 'active' : ''}" data-ptab="settings">⚙️ Hizmetler & QR</button>
+        <button class="tab-btn ${state.panelTab === 'appointments' ? 'active' : ''}" data-ptab="appointments">${icon('calendar', 15)} Randevular</button>
+        <button class="tab-btn ${state.panelTab === 'quickadd' ? 'active' : ''}" data-ptab="quickadd">${icon('plus', 15)} Telefon Randevusu</button>
+        <button class="tab-btn ${state.panelTab === 'history' ? 'active' : ''}" data-ptab="history">${icon('search', 15)} Müşteri / Plaka</button>
+        <button class="tab-btn ${state.panelTab === 'settings' ? 'active' : ''}" data-ptab="settings">${icon('settings', 15)} Hizmetler & QR</button>
       </div>
 
       <div id="panel-content"></div>
@@ -720,7 +963,7 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
       <button class="choice-chip ${state.panelFilter === 'all' ? 'selected' : ''}" data-pfilter="all">Tümü (${bizApts.length})</button>
     </div>
 
-    ${filtered.length === 0 ? `<div class="card empty-state">Bu filtrede randevu yok.</div>` : filtered.map(a => {
+    ${filtered.length === 0 ? `<div class="card empty-state">Bu filtrede randevu bulunmuyor.</div>` : filtered.map(a => {
       const st = STATUS_META[a.status] || STATUS_META.pending;
       const reminderUrl = buildReminderWhatsApp(business, a);
       const readyUrl = buildWhatsAppUrl(a.customerPhone, sector.readyMessageTemplate(business, a));
@@ -729,41 +972,41 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
         <div class="apt-card">
           <div class="apt-top">
             <div>
-              <span class="apt-time-badge">📅 ${formatTurkishDate(a.date)} · ⏰ ${a.time}</span>
-              ${a.bookingCode ? `<span class="muted small" style="margin-left:6px;font-weight:700;">${escapeHtml(a.bookingCode)}</span>` : ''}
-              <div style="font-weight:800;font-size:16px;margin-top:6px;">
+              <span class="apt-time-badge">${icon('calendar', 13)} ${formatTurkishDate(a.date)} · ${a.time}</span>
+              ${a.bookingCode ? `<span class="muted small tabular" style="margin-left:8px;font-weight:700;">${escapeHtml(a.bookingCode)}</span>` : ''}
+              <div style="font-weight:800;font-size:15.5px;margin-top:8px;">
                 ${escapeHtml(a.customerName)}
-                <a href="tel:${escapeHtml(a.customerPhone)}" class="muted small" style="font-weight:600;margin-left:6px;">📞 ${escapeHtml(a.customerPhone)}</a>
+                <a href="tel:${escapeHtml(a.customerPhone)}" class="muted small tabular" style="font-weight:600;margin-left:8px;">${icon('phone', 12)} ${escapeHtml(a.customerPhone)}</a>
               </div>
-              ${priorNoShows > 0 ? `<div class="small" style="color:#b91c1c;font-weight:700;margin-top:2px;">⚠️ Bu müşteri daha önce ${priorNoShows} kez randevuya gelmedi</div>` : ''}
+              ${priorNoShows > 0 ? `<div class="small" style="color:#b91c1c;font-weight:700;margin-top:4px;display:inline-flex;align-items:center;gap:5px;">${icon('alert', 14)} Bu müşteri daha önce ${priorNoShows} kez randevuya gelmedi</div>` : ''}
             </div>
             <span class="status-badge" style="background:${st.bg};color:${st.color};">${st.label}</span>
           </div>
 
-          <div style="font-size:14px;margin-bottom:4px;">
+          <div style="font-size:13.5px;margin-bottom:4px;">
             <strong>İşlemler:</strong> ${escapeHtml(a.services.map(s => s.name).join(', '))}
-            <span class="muted small">(${formatDuration(a.totalDuration)} · ${formatPrice(a.totalPrice)})</span>
+            <span class="muted small tabular">(${formatDuration(a.totalDuration)} · ${formatPrice(a.totalPrice)})</span>
           </div>
-          ${a.staff ? `<div class="muted small">${escapeHtml(sector.staffLabel)}: <strong>${escapeHtml(a.staff)}</strong></div>` : ''}
+          ${a.staff ? `<div class="muted small">${escapeHtml(sector.staffLabel)}: <strong style="color:var(--zinc-900);">${escapeHtml(a.staff)}</strong></div>` : ''}
 
           ${(a.extra?.plate || a.extra?.vehicle || a.extra?.km || a.extra?.visitType) ? `
             <div class="apt-extra-box">
               ${a.extra.plate ? `<span class="plate-badge">${escapeHtml(a.extra.plate)}</span>` : ''}
-              ${a.extra.vehicle ? `<span>🚗 <strong>${escapeHtml(a.extra.vehicle)}</strong></span>` : ''}
-              ${a.extra.km ? `<span>🛣️ ${escapeHtml(a.extra.km)}</span>` : ''}
-              ${a.extra.visitType ? `<span>📌 ${escapeHtml(a.extra.visitType)}</span>` : ''}
+              ${a.extra.vehicle ? `<span><strong>${escapeHtml(a.extra.vehicle)}</strong></span>` : ''}
+              ${a.extra.km ? `<span class="muted tabular">${escapeHtml(a.extra.km)}</span>` : ''}
+              ${a.extra.visitType ? `<span>${escapeHtml(a.extra.visitType)}</span>` : ''}
             </div>
           ` : ''}
 
-          ${a.note ? `<div class="small" style="background:#fffbeb;padding:7px 10px;border-radius:8px;margin-top:6px;">📝 ${escapeHtml(a.note)}</div>` : ''}
+          ${a.note ? `<div class="small" style="background:#fffbeb;border:1px solid #fde68a;padding:8px 11px;border-radius:8px;margin-top:8px;"><strong>Not:</strong> ${escapeHtml(a.note)}</div>` : ''}
 
           <div class="apt-actions">
-            ${a.status === 'pending' ? `<button class="btn btn-primary btn-sm" data-status="${a.id}:confirmed">✓ Onayla</button>` : ''}
-            ${(a.status === 'pending' || a.status === 'confirmed') ? `<button class="btn btn-secondary btn-sm" data-status="${a.id}:in_progress">🔧 İşleme Al</button>` : ''}
-            ${a.status !== 'completed' && a.status !== 'cancelled' ? `<button class="btn btn-secondary btn-sm" data-status="${a.id}:completed">✅ Tamamlandı</button>` : ''}
-            <a href="${reminderUrl}" target="_blank" class="btn btn-whatsapp btn-sm">💬 Hatırlat</a>
-            <a href="${readyUrl}" target="_blank" class="btn btn-outline btn-sm">🚀 ${escapeHtml(sector.readyMessageLabel)}</a>
-            ${a.status !== 'no_show' && a.status !== 'completed' && a.status !== 'cancelled' ? `<button class="btn btn-danger btn-sm" data-status="${a.id}:no_show">🚫 Gelmedi</button>` : ''}
+            ${a.status === 'pending' ? `<button class="btn btn-dark btn-sm" data-status="${a.id}:confirmed">${icon('check', 14)} Onayla</button>` : ''}
+            ${(a.status === 'pending' || a.status === 'confirmed') ? `<button class="btn btn-secondary btn-sm" data-status="${a.id}:in_progress">${icon('wrench', 14)} İşleme Al</button>` : ''}
+            ${a.status !== 'completed' && a.status !== 'cancelled' ? `<button class="btn btn-secondary btn-sm" data-status="${a.id}:completed">${icon('checkCircle', 14)} Tamamlandı</button>` : ''}
+            <a href="${reminderUrl}" target="_blank" class="btn btn-whatsapp btn-sm">${icon('message', 14)} Hatırlat</a>
+            <a href="${readyUrl}" target="_blank" class="btn btn-outline btn-sm">${icon('zap', 14)} ${escapeHtml(sector.readyMessageLabel)}</a>
+            ${a.status !== 'no_show' && a.status !== 'completed' && a.status !== 'cancelled' ? `<button class="btn btn-danger btn-sm" data-status="${a.id}:no_show">Gelmedi</button>` : ''}
             ${a.status !== 'cancelled' ? `<button class="btn btn-danger btn-sm" data-status="${a.id}:cancelled">İptal</button>` : ''}
           </div>
         </div>
@@ -796,7 +1039,7 @@ function renderPanelQuickAdd(container, business, sector) {
   const today = toISODate(new Date());
   container.innerHTML = `
     <div class="card">
-      <h3 style="margin:0 0 12px;">Telefonla Gelen Randevuyu Hızlı Ekle</h3>
+      <h3 style="margin:0 0 14px;font-size:16px;font-weight:800;">Telefonla Gelen Randevuyu Hızlı Ekle</h3>
       <form id="quick-add-form">
         <div class="form-row">
           <div class="form-group">
@@ -842,7 +1085,7 @@ function renderPanelQuickAdd(container, business, sector) {
           <label>Not</label>
           <input id="qa-note" class="input" placeholder="Opsiyonel not..." />
         </div>
-        <button type="submit" class="btn btn-primary btn-lg">Randevuyu Kaydet</button>
+        <button type="submit" class="btn btn-dark btn-lg">Randevuyu Kaydet</button>
       </form>
     </div>
   `;
@@ -917,11 +1160,11 @@ function renderPanelHistory(container, business, sector, bizApts) {
               <strong>${escapeHtml(a.customerName)} (${escapeHtml(a.customerPhone)})</strong>
               <div>
                 <span class="status-badge" style="background:${st.bg};color:${st.color};margin-right:6px;">${st.label}</span>
-                <span class="muted small">${formatTurkishDate(a.date)} · ${a.time}</span>
+                <span class="muted small tabular">${formatTurkishDate(a.date)} · ${a.time}</span>
               </div>
             </div>
             ${a.extra?.plate ? `<div class="mt-1"><span class="plate-badge">${escapeHtml(a.extra.plate)}</span> <span class="small muted">${escapeHtml(a.extra.vehicle || '')} ${a.extra.km ? '· ' + escapeHtml(a.extra.km) : ''}</span></div>` : ''}
-            <div class="small mt-1">🛠️ ${escapeHtml(a.services.map(s => s.name).join(', '))} — <strong>${formatPrice(a.totalPrice)}</strong></div>
+            <div class="small mt-1">${escapeHtml(a.services.map(s => s.name).join(', '))} — <strong class="tabular">${formatPrice(a.totalPrice)}</strong></div>
           </div>
         `;
       }).join('')}
@@ -940,36 +1183,36 @@ function renderPanelHistory(container, business, sector, bizApts) {
 
 function renderPanelSettings(container, business, sector, activePin) {
   const bookingUrl = getBookingUrl(business.slug);
-  const qrSvg = generateQrSvg(bookingUrl, 200, '#0f172a');
+  const qrSvg = generateQrSvg(bookingUrl, 200, '#09090b');
   const closedDays = business.workHours?.closedDays || [];
 
   container.innerHTML = `
     <div class="card">
-      <h3 style="margin:0 0 10px;">QR Kod & Dükkan Camı Posteri (%100 Çevrimdışı Vektörel)</h3>
+      <h3 style="margin:0 0 10px;font-size:16px;font-weight:800;">QR Kod & Dükkan Camı Posteri (Çevrimdışı Vektörel)</h3>
       <div class="qr-preview">
-        <div style="background:#fff;padding:10px;border-radius:12px;border:1px solid var(--border);">${qrSvg}</div>
+        <div style="background:#fff;padding:12px;border-radius:12px;border:1px solid var(--border);">${qrSvg}</div>
         <div class="small muted" style="word-break:break-all;text-align:center;">${escapeHtml(bookingUrl)}</div>
         <div style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;">
-          <button type="button" id="btn-copy-qr-link" class="btn btn-secondary btn-sm">📋 Instagram Bio Linkini Kopyala</button>
-          <button type="button" id="btn-print-poster" class="btn btn-primary btn-sm">🖨️ Yazdırılabilir Cam Posteri Aç</button>
+          <button type="button" id="btn-copy-qr-link" class="btn btn-secondary btn-sm">${icon('copy', 14)} Instagram Bio Linkini Kopyala</button>
+          <button type="button" id="btn-print-poster" class="btn btn-dark btn-sm">${icon('printer', 14)} Yazdırılabilir Cam Posteri Aç</button>
         </div>
       </div>
     </div>
 
     <div class="card">
-      <h3 style="margin:0 0 12px;">Hizmetler ve Fiyatlar</h3>
+      <h3 style="margin:0 0 12px;font-size:16px;font-weight:800;">Hizmetler ve Fiyatlar</h3>
       <div class="service-list mb-2">
         ${business.services.map((s, idx) => `
           <div class="service-item" style="cursor:default;">
             <div>
               <div class="service-name">${escapeHtml(s.name)}</div>
-              <div class="service-meta">⏱️ ${formatDuration(s.duration)} · 💰 ${formatPrice(s.price)}</div>
+              <div class="service-meta tabular">${formatDuration(s.duration)} · ${formatPrice(s.price)}</div>
             </div>
             <button type="button" class="btn btn-danger btn-sm" data-del-service="${idx}">Sil</button>
           </div>
         `).join('')}
       </div>
-      <form id="add-service-form" style="border-top:1px solid var(--border);padding-top:12px;">
+      <form id="add-service-form" style="border-top:1px solid var(--border);padding-top:14px;">
         <div class="form-row">
           <div class="form-group">
             <label>Yeni İşlem Adı</label>
@@ -990,12 +1233,12 @@ function renderPanelSettings(container, business, sector, activePin) {
             <input id="ns-price" class="input" type="number" min="0" step="50" value="500" required />
           </div>
         </div>
-        <button type="submit" class="btn btn-primary btn-sm">➕ İşlem Ekle</button>
+        <button type="submit" class="btn btn-dark btn-sm">${icon('plus', 14)} İşlem Ekle</button>
       </form>
     </div>
 
     <div class="card">
-      <h3 style="margin:0 0 12px;">İşletme Bilgileri, Öğle Molası & Tampon Süre</h3>
+      <h3 style="margin:0 0 12px;font-size:16px;font-weight:800;">İşletme Bilgileri, Öğle Molası & Tampon Süre</h3>
       <form id="biz-settings-form">
         <div class="form-row">
           <div class="form-group">
@@ -1023,11 +1266,11 @@ function renderPanelSettings(container, business, sector, activePin) {
         </div>
         <div class="form-row">
           <div class="form-group">
-            <label>Öğle Molası Başlangıç (Opsiyonel)</label>
+            <label>Öğle Molası Başlangıç</label>
             <input id="bs-bstart" class="input" type="time" value="${business.workHours.breakStart || ''}" />
           </div>
           <div class="form-group">
-            <label>Öğle Molası Bitiş (Opsiyonel)</label>
+            <label>Öğle Molası Bitiş</label>
             <input id="bs-bend" class="input" type="time" value="${business.workHours.breakEnd || ''}" />
           </div>
         </div>
@@ -1042,7 +1285,7 @@ function renderPanelSettings(container, business, sector, activePin) {
           </div>
         </div>
         <div class="form-group">
-          <label>Kapalı Günler (Seçili günler randevuya kapanır)</label>
+          <label>Kapalı Günler</label>
           <div class="chip-row">
             ${DAY_NAMES_SHORT.map((dn, idx) => `
               <label class="choice-chip ${closedDays.includes(idx) ? 'selected' : ''}" style="display:inline-flex;align-items:center;gap:5px;">
@@ -1062,7 +1305,7 @@ function renderPanelSettings(container, business, sector, activePin) {
             Müşteri ekranında fiyatları göster
           </label>
         </div>
-        <button type="submit" class="btn btn-primary">Ayarları Kaydet</button>
+        <button type="submit" class="btn btn-dark">Ayarları Kaydet</button>
       </form>
     </div>
   `;
@@ -1138,21 +1381,21 @@ function renderAdmin() {
     appEl.innerHTML = `
       <header class="topbar">
         <div class="topbar-inner">
-          <a href="#/" class="logo-mark"><span class="logo-badge">📅</span><span>RandevuPro</span></a>
-          <a href="#/" class="btn btn-secondary btn-sm">← Ana Sayfa</a>
+          <a href="#/" class="logo-mark"><span class="logo-badge">${icon('calendar', 16)}</span><span>RandevuPro</span></a>
+          <a href="#/" class="btn btn-secondary btn-sm">${icon('arrowLeft', 14)} Ana Sayfa</a>
         </div>
       </header>
       <main class="container-narrow">
         <div class="card pin-card">
-          <div style="font-size:38px;margin-bottom:8px;">👑</div>
-          <h2 style="margin:0 0 6px;">Süper Admin Girişi</h2>
+          <div class="bento-icon" style="margin:0 auto 14px;width:48px;height:48px;">${icon('shield', 22)}</div>
+          <h2 style="margin:0 0 6px;letter-spacing:-0.02em;">Süper Admin Girişi</h2>
           <p class="muted small mb-2">
             Yeni dükkan açmak ve sistemi yönetmek için PIN girin.
-            ${state.mode === 'local' ? `<br/>(Varsayılan PIN: <strong>${escapeHtml(getAdminPin())}</strong>)` : ''}
+            ${state.mode === 'local' ? `<br/>Varsayılan PIN: <strong style="color:var(--zinc-900);">${escapeHtml(getAdminPin())}</strong>` : ''}
           </p>
           <form id="admin-pin-form">
-            <input id="admin-pin-input" class="input" type="password" inputmode="numeric" placeholder="Yönetici PIN" style="text-align:center;font-size:20px;letter-spacing:0.3em;margin-bottom:12px;" autofocus />
-            <button type="submit" class="btn btn-primary btn-lg btn-block">Giriş Yap</button>
+            <input id="admin-pin-input" class="input tabular" type="password" inputmode="numeric" placeholder="Yönetici PIN" style="text-align:center;font-size:20px;letter-spacing:0.3em;margin-bottom:12px;" autofocus />
+            <button type="submit" class="btn btn-dark btn-lg btn-block">Giriş Yap</button>
           </form>
         </div>
       </main>
@@ -1176,12 +1419,12 @@ function renderAdmin() {
   appEl.innerHTML = `
     <header class="topbar">
       <div class="topbar-inner">
-        <a href="#/" class="logo-mark"><span class="logo-badge">👑</span><span>Süper Admin</span></a>
-        <a href="#/" class="btn btn-secondary btn-sm">← Vitrine Dön</a>
+        <a href="#/" class="logo-mark"><span class="logo-badge">${icon('shield', 16)}</span><span>Süper Admin</span></a>
+        <a href="#/" class="btn btn-secondary btn-sm">${icon('arrowLeft', 14)} Vitrine Dön</a>
       </div>
     </header>
 
-    <main class="container">
+    <main class="container" style="padding-bottom:48px;">
       <div class="stats-grid">
         <div class="stat-card">
           <div class="stat-label">Kayıtlı Dükkan</div>
@@ -1192,15 +1435,15 @@ function renderAdmin() {
           <div class="stat-value" style="color:#059669;">${activeCount}</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">Güvenlik</div>
-          <div class="stat-value" style="font-size:17px;margin-top:8px;">${isCloudEnabled() ? '🛡️ RLS + GiST' : '💾 Yerel'}</div>
+          <div class="stat-label">Güvenlik Modu</div>
+          <div class="stat-value" style="font-size:17px;margin-top:8px;">${isCloudEnabled() ? 'Supabase RLS + GiST' : 'Yerel Demo'}</div>
         </div>
       </div>
 
       <div class="tabs">
-        <button class="tab-btn ${state.adminTab === 'businesses' ? 'active' : ''}" data-atab="businesses">🏪 Dükkanlar (${state.businesses.length})</button>
-        <button class="tab-btn ${state.adminTab === 'create' ? 'active' : ''}" data-atab="create">➕ Yeni Dükkan Aç</button>
-        <button class="tab-btn ${state.adminTab === 'cloud' ? 'active' : ''}" data-atab="cloud">☁️ Ücretsiz Bulut & Yedek</button>
+        <button class="tab-btn ${state.adminTab === 'businesses' ? 'active' : ''}" data-atab="businesses">${icon('store', 15)} Dükkanlar (${state.businesses.length})</button>
+        <button class="tab-btn ${state.adminTab === 'create' ? 'active' : ''}" data-atab="create">${icon('plus', 15)} Yeni Dükkan Aç</button>
+        <button class="tab-btn ${state.adminTab === 'cloud' ? 'active' : ''}" data-atab="cloud">${icon('cloud', 15)} Ücretsiz Bulut & Yedek</button>
       </div>
 
       <div id="admin-content"></div>
@@ -1223,22 +1466,28 @@ function renderAdmin() {
       const pUrl = getPanelUrl(b.slug);
       return `
         <div class="card">
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap;">
-            <div>
-              <span class="sector-pill" style="background:${sec.bgTint};color:${sec.color};">${sec.icon} ${escapeHtml(sec.shortName)}</span>
-              <span class="status-badge" style="margin-left:6px;background:${b.active !== false ? '#dcfce7' : '#fee2e2'};color:${b.active !== false ? '#15803d' : '#b91c1c'};">
-                ${b.active !== false ? 'Aktif' : 'Pasif'}
-              </span>
-              <h3 style="margin:8px 0 2px;">${escapeHtml(b.name)}</h3>
-              <div class="muted small">📍 ${escapeHtml(b.address || '-')} · 📞 ${escapeHtml(b.phone || '-')}</div>
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:flex-start;gap:12px;">
+              <div class="biz-icon-box" style="background:${sec.bgTint};color:${sec.color};">
+                ${sectorIcon(b.sector, 20)}
+              </div>
+              <div>
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <strong style="font-size:16px;">${escapeHtml(b.name)}</strong>
+                  <span class="status-badge" style="background:${b.active !== false ? '#ecfdf5' : '#fef2f2'};color:${b.active !== false ? '#047857' : '#b91c1c'};">
+                    ${b.active !== false ? 'Aktif' : 'Pasif'}
+                  </span>
+                </div>
+                <div class="muted small mt-1">${escapeHtml(sec.name)} · ${escapeHtml(b.address || '-')} · ${escapeHtml(b.phone || '-')}</div>
+              </div>
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;">
-              <a href="#/b/${encodeURIComponent(b.slug)}" class="btn btn-primary btn-sm" style="background:${sec.color};">Müşteri Sayfası</a>
+              <a href="#/b/${encodeURIComponent(b.slug)}" class="btn btn-dark btn-sm">Müşteri Sayfası</a>
               <a href="#/panel/${encodeURIComponent(b.slug)}" class="btn btn-secondary btn-sm">Esnaf Paneli</a>
-              <button class="btn btn-secondary btn-sm" data-copy="${escapeHtml(bUrl)}">📋 Müşteri Linki</button>
-              <button class="btn btn-secondary btn-sm" data-copy="${escapeHtml(pUrl)}">📋 Panel Linki</button>
-              <button class="btn btn-secondary btn-sm" data-poster="${b.id}">🖨️ QR Poster</button>
-              <button class="btn btn-outline btn-sm" data-toggle-active="${b.id}">${b.active !== false ? 'Pasife Al' : 'Aktifleştir'}</button>
+              <button class="btn btn-secondary btn-sm" data-copy="${escapeHtml(bUrl)}">${icon('copy', 13)} Müşteri Linki</button>
+              <button class="btn btn-secondary btn-sm" data-copy="${escapeHtml(pUrl)}">${icon('copy', 13)} Panel Linki</button>
+              <button class="btn btn-secondary btn-sm" data-poster="${b.id}">${icon('printer', 13)} QR Poster</button>
+              <button class="btn btn-secondary btn-sm" data-toggle-active="${b.id}">${b.active !== false ? 'Pasife Al' : 'Aktifleştir'}</button>
               <button class="btn btn-danger btn-sm" data-del-biz="${b.id}">Sil</button>
             </div>
           </div>
@@ -1289,14 +1538,14 @@ function renderAdmin() {
   } else if (state.adminTab === 'create') {
     content.innerHTML = `
       <div class="card">
-        <h3 style="margin:0 0 6px;">2 Dakikada Yeni Dükkan Oluştur</h3>
+        <h3 style="margin:0 0 6px;font-size:16px;font-weight:800;">2 Dakikada Yeni Dükkan Oluştur</h3>
         <p class="muted small mb-2">Sektörü seçtiğinde o sektöre özel hazır işlemler, öğle molası ve tampon süre otomatik eklenir.</p>
         <form id="create-biz-form">
           <div class="form-row">
             <div class="form-group">
               <label>Sektör Şablonu *</label>
               <select id="cb-sector" class="select">
-                ${Object.values(SECTORS).map(s => `<option value="${s.id}">${s.icon} ${escapeHtml(s.name)}</option>`).join('')}
+                ${Object.values(SECTORS).map(s => `<option value="${s.id}">${escapeHtml(s.name)}</option>`).join('')}
               </select>
             </div>
             <div class="form-group">
@@ -1322,7 +1571,7 @@ function renderAdmin() {
             <label>Adres (Silivri)</label>
             <input id="cb-address" class="input" placeholder="Örn: Silivri Sanayi Sitesi C Blok No:8, Silivri" />
           </div>
-          <button type="submit" class="btn btn-primary btn-lg">🚀 Dükkanı Oluştur ve Linki Hazırla</button>
+          <button type="submit" class="btn btn-dark btn-lg">${icon('zap', 16)} Dükkanı Oluştur ve Linki Hazırla</button>
         </form>
       </div>
     `;
@@ -1368,9 +1617,9 @@ function renderAdmin() {
   } else if (state.adminTab === 'cloud') {
     content.innerHTML = `
       <div class="card">
-        <h3 style="margin:0 0 6px;">Ücretsiz Çoklu Cihaz Bulut Bağlantısı (Supabase v2 Güvenli RPC)</h3>
+        <h3 style="margin:0 0 6px;font-size:16px;font-weight:800;">Ücretsiz Çoklu Cihaz Bulut Bağlantısı (Supabase v2 Güvenli RPC)</h3>
         <p class="muted small mb-2">
-          Supabase'te <code>supabase-schema.sql</code> dosyasını çalıştırdıktan sonra URL ve Anon Key'i buraya gir. Müşteri verileri RLS ile korunur (dışarıdan telefon/plaka okunamaz) ve Postgres çifte randevuyu fiziksel olarak engeller.
+          Supabase'te <code>supabase-schema.sql</code> dosyasını çalıştırdıktan sonra URL ve Anon Key'i buraya gir. Müşteri verileri RLS ile korunur ve Postgres çifte randevuyu fiziksel olarak engeller.
         </p>
         <form id="cloud-form">
           <div class="form-group">
@@ -1382,21 +1631,21 @@ function renderAdmin() {
             <input id="sb-key" class="input" value="${escapeHtml(cloudCfg.supabaseAnonKey || '')}" placeholder="eyJhbGciOiJIUzI1NiIs..." />
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="submit" class="btn btn-primary">☁️ Bulut Bağlantısını Kaydet</button>
+            <button type="submit" class="btn btn-dark">${icon('cloud', 15)} Bulut Bağlantısını Kaydet</button>
             ${isCloudEnabled() ? `<button type="button" id="btn-disconnect-cloud" class="btn btn-danger">Yerel Moda Dön</button>` : ''}
           </div>
         </form>
       </div>
 
       <div class="card">
-        <h3 style="margin:0 0 10px;">Yönetici PIN & Yedekleme</h3>
+        <h3 style="margin:0 0 10px;font-size:16px;font-weight:800;">Yönetici PIN & Yedekleme</h3>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
-          <button type="button" id="btn-export-json" class="btn btn-secondary">⬇️ JSON Yedek İndir</button>
-          <button type="button" id="btn-reset-demo" class="btn btn-danger">🔄 Demo Verilerini Sıfırla</button>
+          <button type="button" id="btn-export-json" class="btn btn-secondary">${icon('download', 15)} JSON Yedek İndir</button>
+          <button type="button" id="btn-reset-demo" class="btn btn-danger">Demo Verilerini Sıfırla</button>
         </div>
         <form id="change-admin-pin" class="mt-2" style="display:flex;gap:8px;max-width:360px;">
           <input id="new-admin-pin" class="input" placeholder="Yeni Yerel Yönetici PIN (min 4 hane)" />
-          <button type="submit" class="btn btn-primary btn-sm">Güncelle</button>
+          <button type="submit" class="btn btn-dark btn-sm">Güncelle</button>
         </form>
       </div>
     `;
