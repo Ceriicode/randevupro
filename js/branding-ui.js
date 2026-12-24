@@ -18,9 +18,9 @@ export function getBranding(business, sector) {
     bgImage: b.bgImage || '',
     musicUrl: b.musicUrl || '',
     musicTitle: b.musicTitle || '',
-    theme: b.theme || 'dark', // dark (Obsidian Luxury) | light | warm | custom | image
-    bgColor: b.bgColor || '#06070c',
-    accentColor: b.accentColor || sector?.color || '#f97316'
+    theme: b.theme || 'light', // light (Editorial Studio) | dark | warm | custom | image
+    bgColor: b.bgColor || '#F7F6F3',
+    accentColor: b.accentColor || sector?.color || '#0C0D10'
   };
 }
 
@@ -37,10 +37,10 @@ export function applyBusinessBranding(business, sector) {
   const root = document.documentElement.style;
   root.setProperty('--brand', br.accentColor);
   root.setProperty('--brand-dark', br.accentColor);
-  root.setProperty('--brand-tint', sector?.bgTint || 'rgba(249,115,22,0.14)');
+  root.setProperty('--brand-tint', sector?.bgTint || '#F3F2EE');
 
-  if (br.theme === 'light') {
-    document.body.classList.add('theme-light');
+  if (br.theme === 'dark') {
+    document.body.classList.add('theme-dark');
   } else if (br.theme === 'warm') {
     document.body.classList.add('theme-warm');
   } else if (br.theme === 'custom' && br.bgColor) {
@@ -48,9 +48,9 @@ export function applyBusinessBranding(business, sector) {
     document.body.style.backgroundColor = br.bgColor;
   } else if (br.theme === 'image' && br.bgImage) {
     document.body.classList.add('has-bg-image');
-    document.body.style.backgroundImage = `linear-gradient(rgba(6,7,12,0.58), rgba(6,7,12,0.72)), url("${br.bgImage}")`;
+    document.body.style.backgroundImage = `linear-gradient(rgba(12,13,16,0.42), rgba(12,13,16,0.58)), url("${br.bgImage}")`;
   }
-  // Varsayılan ('dark' veya boş): Obsidian Luxury Glass koyu tema zaten aktif!
+  // Varsayılan ('light' veya boş): Editorial Studio (#F7F6F3) açık tema aktif!
 }
 
 /**

@@ -98,7 +98,7 @@ let state = {
   adminEditingBizId: null
 };
 
-function setTheme(color = '#18181b', colorDark = '#09090b', bgTint = '#f4f4f5') {
+function setTheme(color = '#0C0D10', colorDark = '#000000', bgTint = '#F3F2EE') {
   resetBodyBranding();
   const root = document.documentElement.style;
   root.setProperty('--brand', color);
@@ -243,52 +243,70 @@ const HERO_SLIDES = [
   }
 ];
 
-function renderHeroPhoneSlide(slide) {
+// Sektöre özel editoryal portföy kapak gradyanları (Selçuk Aker & Recent.design estetiği)
+const SECTOR_COVERS = {
+  sanayi: 'linear-gradient(135deg, #1c1917 0%, #431407 58%, #9a3412 100%)',
+  otoyikama: 'linear-gradient(135deg, #0f172a 0%, #1e3a5f 60%, #0369a1 100%)',
+  berber: 'linear-gradient(135deg, #1c1917 0%, #451a03 58%, #92400e 100%)',
+  guzellik: 'linear-gradient(135deg, #2e1065 0%, #701a75 58%, #9d174d 100%)',
+  saglik: 'linear-gradient(135deg, #052e16 0%, #065f46 60%, #047857 100%)',
+  custom: 'linear-gradient(135deg, #18181b 0%, #27272a 55%, #3f3f46 100%)'
+};
+
+function renderHeroPhoneSlide(slide, isCenter = false) {
   const isDark = slide.themeBg === '#141417';
-  const borderCol = isDark ? '#27272a' : '#e4e4e7';
+  const borderCol = isDark ? 'rgba(255,255,255,0.10)' : 'rgba(12,13,16,0.09)';
   return `
-    <a href="#/b/${encodeURIComponent(slide.slug)}" class="slide-swap" style="display:block;width:100%;">
-      <div class="border-beam-box" style="max-width:352px;margin:0 auto;">
-      <div class="phone-frame">
-        <div class="phone-screen" style="background:${slide.themeBg};">
-          <div class="phone-header" style="border-bottom:2px solid ${slide.accent};">
-            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-              <span style="font-size:10.5px;font-weight:700;color:${slide.accent};letter-spacing:0.05em;text-transform:uppercase;">${escapeHtml(slide.badge)}</span>
-              <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#a1a1aa;"><span class="live-dot" style="width:6px;height:6px;"></span> Açık</span>
-            </div>
-            <div style="font-weight:800;font-size:16px;letter-spacing:-0.02em;color:#fff;">${escapeHtml(slide.name)}</div>
-            <div style="font-size:11.5px;color:#a1a1aa;margin-top:2px;">${escapeHtml(slide.address)}</div>
+    <a href="#/b/${encodeURIComponent(slide.slug)}" class="showcase-card ${isCenter ? 'is-center' : ''}">
+      <div class="phone-screen" style="background:${slide.themeBg};">
+        <div class="phone-header" style="border-bottom:2px solid ${slide.accent};">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <span style="font-size:10px;font-weight:700;color:${slide.accent};letter-spacing:0.06em;text-transform:uppercase;">${escapeHtml(slide.badge)}</span>
+            <span style="display:inline-flex;align-items:center;gap:5px;font-size:10.5px;color:#a1a1aa;"><span class="live-dot" style="width:6px;height:6px;"></span> Açık</span>
           </div>
-          <div class="phone-body">
-            <div style="font-size:11px;font-weight:700;color:${slide.themeMuted};text-transform:uppercase;letter-spacing:0.06em;">1. İşlem Seçimi</div>
-            ${slide.services.map(sv => `
-              <div class="mock-row" style="background:${sv.active ? slide.themeActiveBg : slide.themeCardBg};border-color:${sv.active ? slide.accent : borderCol};">
-                <div>
-                  <div style="font-weight:700;color:${slide.themeText};">${escapeHtml(sv.title)}</div>
-                  <div style="font-size:11px;color:${slide.themeMuted};">${escapeHtml(sv.meta)}</div>
-                </div>
-                <strong class="tabular" style="color:${sv.active ? slide.accent : slide.themeText};">${escapeHtml(sv.price)}</strong>
+          <div style="font-weight:800;font-size:15px;letter-spacing:-0.02em;color:#fff;">${escapeHtml(slide.name)}</div>
+          <div style="font-size:11px;color:#a1a1aa;margin-top:2px;">${escapeHtml(slide.address)}</div>
+        </div>
+        <div class="phone-body">
+          <div style="font-size:10px;font-weight:700;color:${slide.themeMuted};text-transform:uppercase;letter-spacing:0.06em;">1. İşlem Seçimi</div>
+          ${slide.services.map(sv => `
+            <div class="mock-row" style="background:${sv.active ? slide.themeActiveBg : slide.themeCardBg};border-color:${sv.active ? slide.accent : borderCol};">
+              <div>
+                <div style="font-weight:700;color:${slide.themeText};">${escapeHtml(sv.title)}</div>
+                <div style="font-size:10.5px;color:${slide.themeMuted};">${escapeHtml(sv.meta)}</div>
               </div>
-            `).join('')}
-            <div style="font-size:11px;font-weight:700;color:${slide.themeMuted};text-transform:uppercase;letter-spacing:0.06em;margin-top:4px;">2. Müsait Saatler (Bugün)</div>
-            <div class="mock-slots">
-              ${slide.slots.map(t => {
-                const isBusy = t === slide.busySlot;
-                const isSel = t === slide.selectedSlot;
-                const bg = isSel ? slide.accent : isBusy ? (isDark ? '#1c1c20' : '#f4f4f5') : 'transparent';
-                const col = isSel ? '#fff' : isBusy ? '#71717a' : slide.themeText;
-                return `<div class="mock-slot" style="background:${bg};color:${col};border-color:${isSel ? slide.accent : borderCol};${isBusy ? 'text-decoration:line-through;opacity:0.55;' : ''}">${t}</div>`;
-              }).join('')}
+              <strong class="tabular" style="color:${sv.active ? slide.accent : slide.themeText};">${escapeHtml(sv.price)}</strong>
             </div>
-            <div style="background:${slide.accent};color:#fff;text-align:center;padding:10px;border-radius:10px;font-weight:700;font-size:12.5px;margin-top:4px;">
-              Randevuyu Onayla & WhatsApp'a Gönder →
-            </div>
+          `).join('')}
+          <div style="font-size:10px;font-weight:700;color:${slide.themeMuted};text-transform:uppercase;letter-spacing:0.06em;margin-top:2px;">2. Müsait Saatler</div>
+          <div class="mock-slots">
+            ${slide.slots.map(t => {
+              const isBusy = t === slide.busySlot;
+              const isSel = t === slide.selectedSlot;
+              const bg = isSel ? slide.accent : isBusy ? (isDark ? '#1c1c20' : '#f3f2ee') : 'transparent';
+              const col = isSel ? '#fff' : isBusy ? '#a3a096' : slide.themeText;
+              return `<div class="mock-slot" style="background:${bg};color:${col};border-color:${isSel ? slide.accent : borderCol};${isBusy ? 'text-decoration:line-through;opacity:0.55;' : ''}">${t}</div>`;
+            }).join('')}
+          </div>
+          <div style="background:${slide.accent};color:#fff;text-align:center;padding:9px;border-radius:999px;font-weight:700;font-size:12px;margin-top:auto;">
+            Randevuyu Onayla →
           </div>
         </div>
       </div>
-      </div>
     </a>
   `;
+}
+
+function renderHeroTrio(activeIdx) {
+  const len = HERO_SLIDES.length;
+  const center = ((activeIdx % len) + len) % len;
+  const left = (center - 1 + len) % len;
+  const right = (center + 1) % len;
+  return [
+    renderHeroPhoneSlide(HERO_SLIDES[left], false),
+    renderHeroPhoneSlide(HERO_SLIDES[center], true),
+    renderHeroPhoneSlide(HERO_SLIDES[right], false)
+  ].join('');
 }
 
 function renderHome() {
@@ -324,54 +342,52 @@ function renderHome() {
       </div>
     </header>
 
-    <!-- SPLIT HERO -->
+    <!-- EDITORIAL STUDIO HERO (Recent.design × Mobbin × Selçuk Aker) -->
     <section class="hero-wrap">
       <div class="container">
-        <div class="hero-grid">
-          <div>
-            <div class="hero-eyebrow">
-              <span class="live-dot"></span>
-              Silivri & Çevresi Yerel İşletmeler İçin Akıllı Randevu
-            </div>
-            <h1 class="hero-title">
-              Telefon trafiğini bitirin.<br/>
-              <span>Randevular 7/24 aksın.</span>
-            </h1>
-            <p class="hero-desc">
-              Oto servis, oto yıkama, berber, güzellik merkezi ve klinikler için özel tasarlandı.
-              Müşteriniz Instagram'dan veya QR koddan işlemini seçsin, size sadece tek tıkla onaylamak kalsın.
-            </p>
-            <div class="hero-actions">
-              <a href="#/b/${encodeURIComponent(firstDemoSlug)}" class="btn btn-dark btn-lg btn-shimmer">
-                ${icon('wrench', 17)} Canlı Demoyu Aç ${icon('arrowRight', 16)}
-              </a>
-              <a href="#/admin" class="btn btn-secondary btn-lg">
-                ${icon('plus', 17)} 2 Dakikada Dükkan Aç
-              </a>
-            </div>
-            <div class="trust-row">
-              <span class="trust-item">${icon('checkCircle', 16)} Aylık SMS ücreti yok</span>
-              <span class="trust-item">${icon('checkCircle', 16)} Çifte randevu korumalı</span>
-              <span class="trust-item">${icon('checkCircle', 16)} Telefona uygulama gibi kurulur</span>
-            </div>
+        <div class="hero-center">
+          <div class="hero-eyebrow">
+            <span class="live-dot"></span>
+            Silivri & Çevresi Yerel İşletmeler İçin Akıllı Randevu
           </div>
+          <h1 class="hero-title">
+            Telefon trafiğini bitirin.<br/>
+            Randevular <span class="serif-italic">7/24</span> aksın.
+          </h1>
+          <p class="hero-desc">
+            Oto servis, oto yıkama, berber, güzellik merkezi ve klinikler için özel tasarlandı.
+            Müşteriniz Instagram'dan veya QR koddan işlemini seçsin, size sadece tek tıkla onaylamak kalsın.
+          </p>
+          <div class="hero-actions">
+            <a href="#/b/${encodeURIComponent(firstDemoSlug)}" class="btn btn-dark btn-lg btn-shimmer">
+              ${icon('wrench', 17)} Canlı Demoyu Aç ${icon('arrowRight', 16)}
+            </a>
+            <a href="#/admin" class="btn btn-secondary btn-lg">
+              ${icon('plus', 17)} 2 Dakikada Dükkan Aç
+            </a>
+          </div>
+          <div class="trust-row">
+            <span class="trust-item">${icon('checkCircle', 15)} Aylık SMS ücreti yok</span>
+            <span class="trust-item">${icon('checkCircle', 15)} Çifte randevu korumalı</span>
+            <span class="trust-item">${icon('checkCircle', 15)} Telefona uygulama gibi kurulur</span>
+          </div>
+        </div>
 
-          <!-- SAĞA-SOLA KAYAR CANLI TELEFON VİTRİNİ (3 FARKLI İŞLETME REKLAMI) -->
-          <div class="hero-carousel-wrap" id="hero-carousel">
-            <div class="carousel-stage">
-              <button type="button" class="carousel-arrow prev" id="hero-prev" aria-label="Önceki işletme">${icon('arrowLeft', 16)}</button>
-              <div id="hero-slide-slot" style="width:100%;">
-                ${renderHeroPhoneSlide(currentSlide)}
-              </div>
-              <button type="button" class="carousel-arrow next" id="hero-next" aria-label="Sonraki işletme">${icon('arrowRight', 16)}</button>
+        <!-- 3'LÜ SEKTÖR VİTRİN GALERİSİ (Masaüstünde yan yana 3 kart, mobilde kaydırmalı) -->
+        <div class="hero-carousel-wrap" id="hero-carousel">
+          <div class="carousel-stage">
+            <button type="button" class="carousel-arrow prev" id="hero-prev" aria-label="Önceki işletme">${icon('arrowLeft', 16)}</button>
+            <div id="hero-slide-slot" class="showcase-trio">
+              ${renderHeroTrio(state.heroSlideIndex)}
             </div>
-            <div class="carousel-dots">
-              ${HERO_SLIDES.map((s, idx) => `
-                <button type="button" class="carousel-dot ${idx === (state.heroSlideIndex % HERO_SLIDES.length) ? 'active' : ''}" data-hero-dot="${idx}" aria-label="${escapeHtml(s.name)}"></button>
-              `).join('')}
-            </div>
-            <div class="carousel-caption" id="hero-caption">${state.heroSlideIndex % HERO_SLIDES.length + 1} / ${HERO_SLIDES.length} · ${escapeHtml(currentSlide.name)} (Kaydır veya tıkla)</div>
+            <button type="button" class="carousel-arrow next" id="hero-next" aria-label="Sonraki işletme">${icon('arrowRight', 16)}</button>
           </div>
+          <div class="carousel-dots">
+            ${HERO_SLIDES.map((s, idx) => `
+              <button type="button" class="carousel-dot ${idx === (state.heroSlideIndex % HERO_SLIDES.length) ? 'active' : ''}" data-hero-dot="${idx}" aria-label="${escapeHtml(s.name)}"></button>
+            `).join('')}
+          </div>
+          <div class="carousel-caption" id="hero-caption">${state.heroSlideIndex % HERO_SLIDES.length + 1} / ${HERO_SLIDES.length} · ${escapeHtml(currentSlide.name)} (İncelemek için karta tıkla veya kaydır)</div>
         </div>
       </div>
     </section>
@@ -414,27 +430,27 @@ function renderHome() {
           ${filteredBiz.map(b => {
             const sec = SECTORS[b.sector] || SECTORS.berber;
             const br = getBranding(b, sec);
+            const coverStyle = br.banner
+              ? `background-image:url('${escapeHtml(br.banner)}');`
+              : `background:${SECTOR_COVERS[b.sector] || SECTOR_COVERS.custom};`;
             const previewServices = b.services.slice(0, 2);
             const restCount = Math.max(0, b.services.length - 2);
             return `
               <div class="card biz-card">
-                ${br.banner
-                  ? `<div class="biz-card-cover" style="background-image:url('${escapeHtml(br.banner)}');border-bottom:3px solid ${br.accentColor};"></div>`
-                  : `<div class="biz-card-banner" style="background:${br.accentColor};"></div>`}
+                <div class="biz-card-cover" style="${coverStyle}">
+                  <span class="cover-badge">${sectorIcon(b.sector, 13)} ${escapeHtml(getSectorTitle(b, sec))}</span>
+                  <div style="display:flex;align-items:center;gap:12px;">
+                    <div class="biz-icon-box" style="background:rgba(255,255,255,0.16);backdrop-filter:blur(8px);border-color:rgba(255,255,255,0.24);color:#fff;">
+                      ${br.logo ? `<img src="${escapeHtml(br.logo)}" alt="${escapeHtml(b.name)}" />` : sectorIcon(b.sector, 20)}
+                    </div>
+                    <div style="min-width:0;">
+                      <h3 class="biz-title" style="color:#fff;margin:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(b.name)}</h3>
+                      <div style="font-size:12px;color:rgba(255,255,255,0.78);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(b.workHours.start)} – ${escapeHtml(b.workHours.end)} · ${b.services.length} işlem</div>
+                    </div>
+                  </div>
+                </div>
                 <div class="biz-card-inner">
                   <div>
-                    <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px;">
-                      <div style="display:flex;align-items:center;gap:12px;">
-                        <div class="biz-icon-box" style="background:${sec.bgTint};color:${br.accentColor};">
-                          ${br.logo ? `<img src="${escapeHtml(br.logo)}" alt="${escapeHtml(b.name)}" />` : sectorIcon(b.sector, 20)}
-                        </div>
-                        <div>
-                          <div style="font-size:11.5px;font-weight:700;color:${br.accentColor};">${escapeHtml(getSectorTitle(b, sec))}</div>
-                          <h3 class="biz-title">${escapeHtml(b.name)}</h3>
-                        </div>
-                      </div>
-                    </div>
-
                     <p class="biz-desc">${escapeHtml(b.tagline || '')}</p>
 
                     <div class="biz-service-tags mt-2">
@@ -602,14 +618,14 @@ function renderHome() {
     });
   }
 
-  // Hero Sağa-Sola Kayar Carousel (Oklar + Noktalar + Parmakla Swipe + 5sn Otomatik)
+  // Hero 3'lü Vitrin Galerisi (Oklar + Noktalar + Parmakla Swipe + 6sn Otomatik)
   const updateHeroSlide = (nextIdx) => {
     state.heroSlideIndex = (nextIdx + HERO_SLIDES.length) % HERO_SLIDES.length;
     const s = HERO_SLIDES[state.heroSlideIndex];
     const slot = document.getElementById('hero-slide-slot');
     const cap = document.getElementById('hero-caption');
-    if (slot) slot.innerHTML = renderHeroPhoneSlide(s);
-    if (cap) cap.textContent = `${state.heroSlideIndex + 1} / ${HERO_SLIDES.length} · ${s.name} (Kaydır veya tıkla)`;
+    if (slot) slot.innerHTML = renderHeroTrio(state.heroSlideIndex);
+    if (cap) cap.textContent = `${state.heroSlideIndex + 1} / ${HERO_SLIDES.length} · ${s.name} (İncelemek için karta tıkla veya kaydır)`;
     appEl.querySelectorAll('[data-hero-dot]').forEach(d => {
       d.classList.toggle('active', Number(d.dataset.heroDot) === state.heroSlideIndex);
     });
@@ -1050,7 +1066,7 @@ function renderBookingSuccess(business, sector, apt) {
       <div class="card success-box">
         <div class="success-icon">${icon('checkCircle', 28)}</div>
         <h2 style="margin:0 0 8px;letter-spacing:-0.02em;">Randevunuz Alındı</h2>
-        <div class="tabular" style="display:inline-block;background:rgba(255,255,255,0.08);color:var(--text);border:1px solid var(--border);font-weight:800;font-size:14px;padding:5px 14px;border-radius:999px;margin-bottom:10px;">
+        <div class="tabular" style="display:inline-block;background:var(--stone-100);color:var(--text);border:1px solid var(--border);font-weight:800;font-size:14px;padding:5px 14px;border-radius:999px;margin-bottom:10px;">
           Takip Kodu: ${escapeHtml(apt.bookingCode || '-')}
         </div>
         <p class="muted small" style="margin:0;">Aşağıdaki butondan tek tıkla WhatsApp üzerinden işletmeye bildirebilirsiniz.</p>
@@ -1415,7 +1431,7 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
             </div>
           ` : ''}
 
-          ${a.note ? `<div class="small" style="background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.32);color:#fde68a;padding:8px 11px;border-radius:8px;margin-top:8px;"><strong>Not:</strong> ${escapeHtml(a.note)}</div>` : ''}
+          ${a.note ? `<div class="small" style="background:#fffbeb;border:1px solid #fde68a;color:#92400e;padding:8px 11px;border-radius:10px;margin-top:8px;"><strong>Not:</strong> ${escapeHtml(a.note)}</div>` : ''}
 
           <div class="apt-actions">
             ${a.status === 'pending' ? `<button class="btn btn-dark btn-sm" data-status="${a.id}:confirmed">${icon('check', 14)} Onayla (WP)</button>` : ''}
@@ -1429,7 +1445,7 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
           </div>
 
           ${state.rescheduleAptId === a.id ? `
-            <form class="reschedule-form" data-reschedule-id="${a.id}" style="margin-top:12px;padding:12px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid var(--border);">
+            <form class="reschedule-form" data-reschedule-id="${a.id}" style="margin-top:12px;padding:14px;border-radius:14px;background:var(--stone-50);border:1px solid var(--border);">
               <div class="small" style="font-weight:800;margin-bottom:8px;">Randevu Tarih / Saat Değiştir ve Müşteriye WhatsApp'tan Bildir</div>
               <div class="form-row">
                 <div class="form-group">
@@ -2170,7 +2186,7 @@ function renderAdmin() {
     }
 
     const syncWarning = `
-      <div class="card mb-2" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:${isCloudEnabled() ? 'rgba(16,185,129,0.12)' : 'rgba(245,158,11,0.12)'};border-color:${isCloudEnabled() ? 'rgba(16,185,129,0.35)' : 'rgba(245,158,11,0.35)'};color:${isCloudEnabled() ? '#6ee7b7' : '#fde68a'};font-size:13px;">
+      <div class="card mb-2" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:${isCloudEnabled() ? '#ecfdf5' : '#fffbeb'};border-color:${isCloudEnabled() ? '#a7f3d0' : '#fde68a'};color:${isCloudEnabled() ? '#065f46' : '#92400e'};font-size:13px;">
         <div>
           ${isCloudEnabled()
             ? '<strong>Canlı Bulut Aktif:</strong> Tüm değişiklikler anında tüm cihazlarda eşitlenir.'
@@ -2197,7 +2213,7 @@ function renderAdmin() {
               <div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <strong style="font-size:16px;">${escapeHtml(b.name)}</strong>
-                  <span class="status-badge" style="background:${b.active !== false ? 'rgba(16,185,129,0.16)' : 'rgba(239,68,68,0.16)'};color:${b.active !== false ? '#34d399' : '#fca5a5'};">
+                  <span class="status-badge" style="background:${b.active !== false ? '#ecfdf5' : '#fef2f2'};color:${b.active !== false ? '#047857' : '#b91c1c'};">
                     ${b.active !== false ? 'Aktif' : 'Pasif'}
                   </span>
                 </div>

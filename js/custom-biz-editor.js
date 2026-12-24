@@ -49,7 +49,7 @@ export function renderCustomFieldsEditor(container, initialFields = [], { onSave
     container.innerHTML = `
       <div class="service-list mb-2">
         ${fields.length === 0
-          ? `<div class="small muted" style="padding:12px;border:1px dashed var(--zinc-300);border-radius:10px;text-align:center;">
+          ? `<div class="small muted" style="padding:12px;border:1px dashed var(--stone-300);border-radius:10px;text-align:center;">
                Ekstra alan yok. Müşteriden yalnızca Ad Soyad, Cep Telefonu ve Not istenir.
              </div>`
           : fields.map((f, idx) => {
@@ -77,7 +77,7 @@ export function renderCustomFieldsEditor(container, initialFields = [], { onSave
           }).join('')}
       </div>
 
-      <div style="background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:12px;padding:13px;margin-bottom:12px;">
+      <div style="background:var(--stone-50);border:1px solid var(--border);border-radius:12px;padding:13px;margin-bottom:12px;">
         <div class="small" style="font-weight:800;margin-bottom:10px;">Yeni Müşteri Bilgi Alanı Ekle</div>
         <div class="form-row">
           <div class="form-group">
@@ -257,7 +257,7 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
         </div>
 
         ${!isEdit ? `
-          <div style="background:rgba(255,255,255,0.03);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:16px;">
+          <div style="background:var(--stone-50);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:16px;">
             <div class="small" style="font-weight:700;margin-bottom:8px;">İstersen tek tıkla başlangıç doldur (sonra istediğini silip ekle):</div>
             <div class="chip-row">
               <button type="button" class="choice-chip" data-prefill="empty">Tamamen Boş Başla</button>
@@ -315,7 +315,7 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
 
           <div class="service-list mb-2">
             ${draft.services.length === 0
-              ? `<div class="small muted" style="padding:10px;border:1px dashed var(--zinc-300);border-radius:10px;text-align:center;">Henüz işlem eklenmedi. Aşağıdan ilk işlemini ekle.</div>`
+              ? `<div class="small muted" style="padding:10px;border:1px dashed var(--stone-300);border-radius:10px;text-align:center;">Henüz işlem eklenmedi. Aşağıdan ilk işlemini ekle.</div>`
               : draft.services.map((s, idx) => {
                 const durText = formatServiceDuration(s);
                 const priceText = formatServicePrice(s);
