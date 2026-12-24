@@ -960,7 +960,8 @@ async function renderPanel(slug) {
       <div class="tabs">
         <button class="tab-btn ${state.panelTab === 'appointments' ? 'active' : ''}" data-ptab="appointments">${icon('calendar', 15)} Randevular</button>
         <button class="tab-btn ${state.panelTab === 'quickadd' ? 'active' : ''}" data-ptab="quickadd">${icon('plus', 15)} Telefon Randevusu</button>
-        <button class="tab-btn ${state.panelTab === 'history' ? 'active' : ''}" data-ptab="history">${icon('search', 15)} Müşteri / Plaka</button>
+        <button class="tab-btn ${state.panelTab === 'form' ? 'active' : ''}" data-ptab="form">${icon('sparkles', 15)} Müşteri Formu</button>
+        <button class="tab-btn ${state.panelTab === 'history' ? 'active' : ''}" data-ptab="history">${icon('search', 15)} Müşteri Geçmişi</button>
         <button class="tab-btn ${state.panelTab === 'settings' ? 'active' : ''}" data-ptab="settings">${icon('settings', 15)} Hizmetler & QR</button>
       </div>
 
@@ -982,8 +983,37 @@ async function renderPanel(slug) {
   const contentEl = document.getElementById('panel-content');
   if (state.panelTab === 'appointments') renderPanelAppointments(contentEl, business, sector, bizApts, activePin);
   else if (state.panelTab === 'quickadd') renderPanelQuickAdd(contentEl, business, sector);
+  else if (state.panelTab === 'form') renderPanelFormEditor(contentEl, business, sector, activePin);
   else if (state.panelTab === 'history') renderPanelHistory(contentEl, business, sector, bizApts);
   else if (state.panelTab === 'settings') renderPanelSettings(contentEl, business, sector, activePin);
+}
+
+function renderPanelFormEditor(container, business, sector, activePin) {
+  container.innerHTML = `
+    <div class="card">
+      <h3 style="margin:0 0 6px;font-size:16px;font-weight:800;">Müşteri Bilgi Formu Alanları</h3>
+      <p class="muted small mb-2">
+        Burada yaptığın değişiklikler hem <strong>Müşteri Randevu Ekranı</strong>nda hem de <strong>Telefon Randevusu Ekle</strong> ekranında birebir geçerli olur.
+        İstemediğin varsayılan alanları (örn. Araç Plakası) silip kendi alanlarını ekleyebilirsin.
+      </p>
+      <div id="panel-fields-editor-tab"></div>
+    </div>
+  `;
+
+  renderCustomFieldsEditor(document.getElementById('panel-fields-editor-tab'), getBusinessFields(business, sector), {
+    saveLabel: 'Müşteri Bilgi Formunu Kaydet',
+    onSave: async (updatedFields) => {
+      business.customFields = updatedFields;
+      try {
+        await saveBusinessSecure(activePin, business);
+        await refreshBusinesses();
+        showToast('Müşteri bilgi formu kaydedildi!');
+        renderPanel(business.slug);
+      } catch (err) {
+        showToast(err.message || 'Kaydedilemedi', 'error');
+      }
+    }
+  });
 }
 
 function countNoShowsForCustomer(bizApts, phone, plate) {
@@ -1093,9 +1123,15 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
 
 function renderPanelQuickAdd(container, business, sector) {
   const today = toISODate(new Date());
+  const customFields = getBusinessFields(business, sector);
+  const staffTitle = business.sector === 'custom' ? 'İlgili Kişi / Personel' : (sector.staffLabel || 'Personel');
+
   container.innerHTML = `
     <div class="card">
-      <h3 style="margin:0 0 14px;font-size:16px;font-weight:800;">Telefonla Gelen Randevuyu Hızlı Ekle</h3>
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+        <h3 style="margin:0;font-size:16px;font-weight:800;">Telefonla Gelen Randevuyu Hızlı Ekle</h3>
+        <button type="button" id="qa-edit-fields-btn" class="btn btn-secondary btn-sm">${icon('sparkles', 14)} Form Alanlarını Düzenle</button>
+      </div>
       <form id="quick-add-form">
         <div class="form-row">
           <div class="form-group">
@@ -1121,22 +1157,50 @@ function renderPanelQuickAdd(container, business, sector) {
           <div class="form-group">
             <label>İşlem *</label>
             <select id="qa-service" class="select">
-              ${business.services.map(s => `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)} (${formatPrice(s.price)})</option>`).join('')}
+              ${business.services.map(s => {
+                const pText = formatServicePrice(s);
+                return `<option value="${escapeHtml(s.id)}">${escapeHtml(s.name)}${pText ? ` (${escapeHtml(pText)})` : ''}</option>`;
+              }).join('')}
             </select>
           </div>
           <div class="form-group">
-            <label>${escapeHtml(sector.staffLabel)}</label>
+            <label>${escapeHtml(staffTitle)}</label>
             <select id="qa-staff" class="select">
-              ${(business.staff || ['Fark Etmez']).map(st => `<option value="${escapeHtml(st)}">${escapeHtml(st)}</option>`).join('')}
+              ${(business.staff?.length ? business.staff : ['Fark Etmez']).map(st => `<option value="${escapeHtml(st)}">${escapeHtml(st)}</option>`).join('')}
             </select>
           </div>
         </div>
-        ${getBusinessFields(business, sector).map(f => `
+        ${customFields.map(f => {
+          const type = f.inputType || 'mixed';
+          const inputMode = type === 'number' ? 'numeric' : 'text';
+          const minAttr = f.minLength ? `minlength="${Number(f.minLength)}"` : '';
+          const maxAttr = f.maxLength ? `maxlength="${Number(f.maxLength)}"` : 'maxlength="120"';
+          const hintParts = [];
+          if (type === 'number') hintParts.push('Sadece sayı');
+          if (type === 'letters') hintParts.push('Sadece yazı');
+          if (f.minLength) hintParts.push(`en az ${f.minLength}`);
+          if (f.maxLength) hintParts.push(`en fazla ${f.maxLength}`);
+          return `
           <div class="form-group">
-            <label>${escapeHtml(f.label)}</label>
-            <input id="qa-extra-${f.key}" class="input" placeholder="${escapeHtml(f.placeholder)}" ${f.uppercase ? 'style="text-transform:uppercase;"' : ''} />
+            <label>
+              ${escapeHtml(f.label)} ${f.required ? '*' : ''}
+              ${hintParts.length ? `<span class="muted small" style="font-weight:500;margin-left:6px;">(${escapeHtml(hintParts.join(' · '))})</span>` : ''}
+            </label>
+            <input
+              id="qa-extra-${f.key}"
+              data-qa-type="${type}"
+              class="input"
+              type="text"
+              inputmode="${inputMode}"
+              ${minAttr}
+              ${maxAttr}
+              ${f.required ? 'required' : ''}
+              placeholder="${escapeHtml(f.placeholder || '')}"
+              ${f.uppercase ? 'style="text-transform:uppercase;font-weight:700;"' : ''}
+            />
           </div>
-        `).join('')}
+        `;
+        }).join('')}
         <div class="form-group">
           <label>Not</label>
           <input id="qa-note" class="input" placeholder="Opsiyonel not..." />
@@ -1145,6 +1209,19 @@ function renderPanelQuickAdd(container, business, sector) {
       </form>
     </div>
   `;
+
+  document.getElementById('qa-edit-fields-btn').addEventListener('click', () => {
+    state.panelTab = 'form';
+    renderPanel(business.slug);
+  });
+
+  container.querySelectorAll('[data-qa-type]').forEach(inp => {
+    inp.addEventListener('input', () => {
+      const t = inp.dataset.qaType;
+      if (t === 'number') inp.value = inp.value.replace(/[^0-9]/g, '');
+      else if (t === 'letters') inp.value = inp.value.replace(/[0-9]/g, '');
+    });
+  });
 
   document.getElementById('quick-add-form').addEventListener('submit', async e => {
     e.preventDefault();
