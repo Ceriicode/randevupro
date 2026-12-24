@@ -11,6 +11,7 @@ import {
   updateAppointmentStatus,
   saveBusinessSecure,
   deleteBusinessSecure,
+  restoreTwoSampleBusinesses,
   resetDemoData,
   exportBackupJSON,
   getCloudConfig,
@@ -1752,11 +1753,16 @@ function renderAdmin() {
       return;
     }
 
-    const syncWarning = !isCloudEnabled()
-      ? `<div class="card mb-2" style="background:#fffbeb;border-color:#fde68a;color:#92400e;font-size:13px;">
-           <strong>Bilgi (Yerel Mod):</strong> Şu an yaptığın ekleme/silme işlemleri yalnız <strong>bu tarayıcıda</strong> saklanır; başka telefonlarda görünmesi için <strong>Ücretsiz Bulut</strong> sekmesinden Supabase bağlamalısın.
-         </div>`
-      : '';
+    const syncWarning = `
+      <div class="card mb-2" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:${isCloudEnabled() ? '#ecfdf5' : '#fffbeb'};border-color:${isCloudEnabled() ? '#a7f3d0' : '#fde68a'};color:${isCloudEnabled() ? '#065f46' : '#92400e'};font-size:13px;">
+        <div>
+          ${isCloudEnabled()
+            ? '<strong>Canlı Bulut Aktif:</strong> Tüm değişiklikler anında tüm cihazlarda eşitlenir.'
+            : '<strong>Yerel Mod:</strong> Değişiklikler yalnız bu tarayıcıda saklanır. Tüm cihazlarda eşitlenmesi için Bulut sekmesinden Supabase bağla.'}
+        </div>
+        <button type="button" id="btn-restore-two-samples" class="btn btn-dark btn-sm">${icon('plus', 14)} Örnek 2 İşletmeyi Geri Yükle</button>
+      </div>
+    `;
 
     content.innerHTML = syncWarning + (state.businesses.length === 0
       ? `<div class="card empty-state">Henüz işletme yok. <strong>Yeni Dükkan Aç</strong> sekmesinden sıfırdan ekleyebilirsin.</div>`
@@ -1796,6 +1802,20 @@ function renderAdmin() {
         </div>
       `;
     }).join(''));
+
+    const restoreTwoBtn = content.querySelector('#btn-restore-two-samples');
+    if (restoreTwoBtn) {
+      restoreTwoBtn.addEventListener('click', async () => {
+        try {
+          await restoreTwoSampleBusinesses(state.adminPinSession);
+          await refreshBusinesses();
+          showToast('Usta Eller Oto Servis ve Silivri Pro Detailing geri yüklendi!');
+          renderAdmin();
+        } catch (err) {
+          showToast(err.message || 'Geri yüklenemedi', 'error');
+        }
+      });
+    }
 
     content.querySelectorAll('[data-edit-brand]').forEach(btn => {
       btn.addEventListener('click', () => {

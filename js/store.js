@@ -267,6 +267,35 @@ export async function deleteBusinessSecure(adminPin, businessId) {
   setSyncStatus('local', 'Cihaza kaydedildi');
 }
 
+export async function restoreTwoSampleBusinesses(adminPin) {
+  const seed = createSeedData();
+  const samples = seed.businesses.slice(0, 2); // Usta Eller Oto Servis & Silivri Pro Detailing
+  const sampleIds = new Set(samples.map(b => b.id));
+  const sampleApts = seed.appointments.filter(a => sampleIds.has(a.businessId));
+
+  if (isCloudEnabled()) {
+    for (const b of samples) {
+      await saveBusinessSecure(adminPin, b);
+    }
+    return samples;
+  }
+
+  const data = readLocal();
+  for (const sBiz of samples) {
+    const idx = data.businesses.findIndex(b => b.id === sBiz.id || b.slug === sBiz.slug);
+    if (idx >= 0) data.businesses[idx] = { ...sBiz, active: true };
+    else data.businesses.push({ ...sBiz, active: true });
+  }
+  for (const sApt of sampleApts) {
+    if (!data.appointments.some(a => a.id === sApt.id)) {
+      data.appointments.push(sApt);
+    }
+  }
+  writeLocal(data);
+  setSyncStatus('local', 'Örnek 2 işletme geri yüklendi');
+  return samples;
+}
+
 export async function resetDemoData(adminPin) {
   const seed = createSeedData();
   writeLocal(seed);
