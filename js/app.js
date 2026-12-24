@@ -1,7 +1,7 @@
 import { SECTORS } from './templates.js';
 import { icon, sectorIcon } from './icons.js';
 import { getBranding, applyBusinessBranding, resetBodyBranding, renderBrandingEditor } from './branding-ui.js';
-import { getBusinessFields, getSectorTitle, getReadyActionLabel, buildReadyMessage, renderFullBusinessEditor } from './custom-biz-editor.js';
+import { getBusinessFields, getSectorTitle, getReadyActionLabel, buildReadyMessage, renderFullBusinessEditor, renderCustomFieldsEditor } from './custom-biz-editor.js';
 import {
   loadPublicBusinesses,
   loadBusySlots,
@@ -634,21 +634,38 @@ async function renderBooking(slug, reloadBusy = true) {
             </div>
           </div>
 
-          ${getBusinessFields(business, sector).map(f => `
+          ${getBusinessFields(business, sector).map(f => {
+            const type = f.inputType || 'mixed';
+            const inputMode = type === 'number' ? 'numeric' : 'text';
+            const minAttr = f.minLength ? `minlength="${Number(f.minLength)}"` : '';
+            const maxAttr = f.maxLength ? `maxlength="${Number(f.maxLength)}"` : 'maxlength="120"';
+            const hintParts = [];
+            if (type === 'number') hintParts.push('Sadece sayı');
+            if (type === 'letters') hintParts.push('Sadece yazı');
+            if (f.minLength) hintParts.push(`en az ${f.minLength}`);
+            if (f.maxLength) hintParts.push(`en fazla ${f.maxLength}`);
+            return `
             <div class="form-group">
-              <label for="extra-${f.key}">${escapeHtml(f.label)} ${f.required ? '*' : ''}</label>
+              <label for="extra-${f.key}">
+                ${escapeHtml(f.label)} ${f.required ? '*' : ''}
+                ${hintParts.length ? `<span class="muted small" style="font-weight:500;margin-left:6px;">(${escapeHtml(hintParts.join(' · '))})</span>` : ''}
+              </label>
               <input
                 id="extra-${f.key}"
                 data-extra-key="${f.key}"
+                data-input-type="${type}"
                 class="input"
                 type="text"
-                maxlength="60"
+                inputmode="${inputMode}"
+                ${minAttr}
+                ${maxAttr}
                 ${f.required ? 'required' : ''}
-                placeholder="${escapeHtml(f.placeholder)}"
+                placeholder="${escapeHtml(f.placeholder || '')}"
                 ${f.uppercase ? 'style="text-transform:uppercase;font-weight:700;"' : ''}
               />
             </div>
-          `).join('')}
+          `;
+          }).join('')}
 
           <div class="form-group">
             <label for="c-note">Ek Not / Şikayet (Opsiyonel)</label>
@@ -703,6 +720,18 @@ async function renderBooking(slug, reloadBusy = true) {
     el.addEventListener('click', () => {
       state.booking.selectedTime = el.dataset.time;
       renderBooking(slug, false);
+    });
+  });
+
+  // Müşteri özel alanlarında canlı tip kısıtlaması (Sadece Sayı / Sadece Yazı)
+  appEl.querySelectorAll('[data-input-type]').forEach(inp => {
+    inp.addEventListener('input', () => {
+      const t = inp.dataset.inputType;
+      if (t === 'number') {
+        inp.value = inp.value.replace(/[^0-9]/g, '');
+      } else if (t === 'letters') {
+        inp.value = inp.value.replace(/[0-9]/g, '');
+      }
     });
   });
 
@@ -1233,6 +1262,12 @@ function renderPanelSettings(container, business, sector, activePin) {
     </div>
 
     <div class="card">
+      <h3 style="margin:0 0 6px;font-size:16px;font-weight:800;">Müşteri Bilgi Formu Alanları (Plaka, Adet, Ölçü vb.)</h3>
+      <p class="muted small mb-2">Müşteriden randevu alırken hangi bilgilerin isteneceğini, sadece sayı mı/yazı mı/karışık mı olacağını, karakter sınırını ve içindeki örnek metni tamamen buradan düzenleyin.</p>
+      <div id="panel-fields-editor"></div>
+    </div>
+
+    <div class="card">
       <h3 style="margin:0 0 12px;font-size:16px;font-weight:800;">Hizmetler ve Fiyatlar</h3>
       <div class="service-list mb-2">
         ${business.services.map((s, idx) => {
@@ -1366,6 +1401,21 @@ function renderPanelSettings(container, business, sector, activePin) {
         await saveBusinessSecure(activePin, business);
         await refreshBusinesses();
         showToast('Görünüm ve arka plan kaydedildi!');
+        renderPanel(business.slug);
+      } catch (err) {
+        showToast(err.message || 'Kaydedilemedi', 'error');
+      }
+    }
+  });
+
+  renderCustomFieldsEditor(document.getElementById('panel-fields-editor'), getBusinessFields(business, sector), {
+    saveLabel: 'Müşteri Bilgi Formunu Kaydet',
+    onSave: async (updatedFields) => {
+      business.customFields = updatedFields;
+      try {
+        await saveBusinessSecure(activePin, business);
+        await refreshBusinesses();
+        showToast('Müşteri bilgi formu güncellendi!');
         renderPanel(business.slug);
       } catch (err) {
         showToast(err.message || 'Kaydedilemedi', 'error');

@@ -14,9 +14,149 @@ const QUICK_FIELD_PRESETS = [
   { key: 'people', label: 'Kişi / Adet Sayısı', placeholder: 'Örn: 2 Kişi / 4 Halı', required: false, uppercase: false }
 ];
 
+export const FIELD_INPUT_TYPES = {
+  mixed: 'Karışık (Harf + Sayı)',
+  number: 'Sadece Sayı',
+  letters: 'Sadece Yazı (Harf)'
+};
+
 export function getBusinessFields(business, sector) {
   if (Array.isArray(business?.customFields)) return business.customFields;
   return sector?.customerExtraFields || [];
+}
+
+/**
+ * Hem Esnaf Paneli'nde hem Süper Admin'de çalışan Müşteri Bilgi Formu Editörü:
+ * Alan ekle/sil, veri tipi (sayı / yazı / karışık), min-max karakter/hane, örnek metin (placeholder), zorunlu/büyük harf.
+ */
+export function renderCustomFieldsEditor(container, initialFields = [], { onSave = null, onChange = null, saveLabel = 'Müşteri Formunu Kaydet' } = {}) {
+  let fields = initialFields.map(f => ({
+    key: f.key,
+    label: f.label || '',
+    placeholder: f.placeholder || '',
+    inputType: f.inputType || 'mixed',
+    minLength: f.minLength || '',
+    maxLength: f.maxLength || '',
+    required: Boolean(f.required),
+    uppercase: Boolean(f.uppercase)
+  }));
+
+  function notify() {
+    if (onChange) onChange(fields.map(f => ({ ...f })));
+  }
+
+  function draw() {
+    container.innerHTML = `
+      <div class="service-list mb-2">
+        ${fields.length === 0
+          ? `<div class="small muted" style="padding:12px;border:1px dashed var(--zinc-300);border-radius:10px;text-align:center;">
+               Ekstra alan yok. Müşteriden yalnızca Ad Soyad, Cep Telefonu ve Not istenir.
+             </div>`
+          : fields.map((f, idx) => {
+            const typeLabel = FIELD_INPUT_TYPES[f.inputType] || FIELD_INPUT_TYPES.mixed;
+            const lenParts = [];
+            if (f.minLength) lenParts.push(`min ${f.minLength}`);
+            if (f.maxLength) lenParts.push(`max ${f.maxLength}`);
+            const lenText = lenParts.length ? ` · ${lenParts.join(' / ')} karakter` : '';
+            return `
+              <div class="service-item" style="cursor:default;padding:11px 13px;">
+                <div>
+                  <div class="service-name" style="font-size:13.5px;">
+                    ${escapeHtml(f.label)}
+                    ${f.required ? '<span style="color:#dc2626;">*</span>' : '<span class="muted small">(Opsiyonel)</span>'}
+                    ${f.uppercase ? '<span class="mini-tag" style="margin-left:4px;">BÜYÜK HARF</span>' : ''}
+                  </div>
+                  <div class="service-meta">
+                    <span>${escapeHtml(typeLabel)}${escapeHtml(lenText)}</span>
+                    ${f.placeholder ? `<span>· Örnek: "${escapeHtml(f.placeholder)}"</span>` : ''}
+                  </div>
+                </div>
+                <button type="button" class="btn btn-danger btn-sm" data-cfe-del="${idx}">Sil</button>
+              </div>
+            `;
+          }).join('')}
+      </div>
+
+      <div style="background:var(--zinc-50);border:1px solid var(--border);border-radius:12px;padding:13px;margin-bottom:12px;">
+        <div class="small" style="font-weight:800;margin-bottom:10px;">Yeni Müşteri Bilgi Alanı Ekle</div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Alan Başlığı *</label>
+            <input id="cfe-label" class="input" placeholder="Örn: Kapı Adedi / Ölçü / Adres" />
+          </div>
+          <div class="form-group">
+            <label>İçindeki Yarı Saydam Örnek Metin</label>
+            <input id="cfe-ph" class="input" placeholder="Örn: 4 adet iç kapı veya 90x210 cm" />
+          </div>
+        </div>
+        <div class="form-row">
+          <div class="form-group">
+            <label>Giriş Tipi</label>
+            <select id="cfe-type" class="select">
+              <option value="mixed">Karışık (Harf + Sayı)</option>
+              <option value="number">Sadece Sayı</option>
+              <option value="letters">Sadece Yazı (Harf)</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Karakter / Hane Sınırı (Opsiyonel)</label>
+            <div style="display:flex;gap:6px;">
+              <input id="cfe-min" class="input" type="number" min="1" max="200" placeholder="En az" />
+              <input id="cfe-max" class="input" type="number" min="1" max="300" placeholder="En fazla" />
+            </div>
+          </div>
+        </div>
+        <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
+          <div style="display:flex;gap:14px;flex-wrap:wrap;">
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+              <input id="cfe-req" type="checkbox" checked /> Zorunlu alan
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
+              <input id="cfe-upper" type="checkbox" /> Otomatik büyük harf
+            </label>
+          </div>
+          <button type="button" id="cfe-add" class="btn btn-secondary btn-sm">${icon('plus', 14)} Alanı Ekle</button>
+        </div>
+      </div>
+
+      ${onSave ? `<button type="button" id="cfe-save" class="btn btn-dark">${escapeHtml(saveLabel)}</button>` : ''}
+    `;
+
+    container.querySelectorAll('[data-cfe-del]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        fields.splice(Number(btn.dataset.cfeDel), 1);
+        notify();
+        draw();
+      });
+    });
+
+    container.querySelector('#cfe-add').addEventListener('click', () => {
+      const label = container.querySelector('#cfe-label').value.trim();
+      if (!label) return showToast('Önce alan başlığını yaz.', 'error');
+      const minVal = container.querySelector('#cfe-min').value.trim();
+      const maxVal = container.querySelector('#cfe-max').value.trim();
+      fields.push({
+        key: 'cf_' + slugify(label).replace(/-/g, '_') + '_' + Math.random().toString(36).slice(2, 4),
+        label,
+        placeholder: container.querySelector('#cfe-ph').value.trim(),
+        inputType: container.querySelector('#cfe-type').value,
+        minLength: minVal ? Number(minVal) : '',
+        maxLength: maxVal ? Number(maxVal) : '',
+        required: container.querySelector('#cfe-req').checked,
+        uppercase: container.querySelector('#cfe-upper').checked
+      });
+      notify();
+      draw();
+    });
+
+    const saveBtn = container.querySelector('#cfe-save');
+    if (saveBtn && onSave) {
+      saveBtn.addEventListener('click', () => onSave(fields.map(f => ({ ...f }))));
+    }
+  }
+
+  draw();
+  return () => fields.map(f => ({ ...f }));
 }
 
 export function getSectorTitle(business, sector) {
@@ -225,36 +365,7 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
             `).join('')}
           </div>
 
-          <div class="service-list mb-2">
-            ${draft.customFields.length === 0
-              ? `<div class="small muted">Ekstra özel alan yok (sadece Ad Soyad + Telefon + Not sorulur).</div>`
-              : draft.customFields.map((f, idx) => `
-                <div class="service-item" style="cursor:default;padding:10px 12px;">
-                  <div>
-                    <div class="service-name" style="font-size:13.5px;">${escapeHtml(f.label)} ${f.required ? '<span style="color:#dc2626;">*</span>' : '<span class="muted small">(Opsiyonel)</span>'}</div>
-                    <div class="service-meta">${escapeHtml(f.placeholder || '')}</div>
-                  </div>
-                  <button type="button" class="btn btn-danger btn-sm" data-rm-field="${idx}">Sil</button>
-                </div>
-              `).join('')}
-          </div>
-
-          <div class="form-row">
-            <div class="form-group">
-              <label>Kendi Özel Alanını Yaz</label>
-              <input id="fe-cf-label" class="input" placeholder="Örn: Halı m² / Köpek Irkı / Şasi No" />
-            </div>
-            <div class="form-group">
-              <label>İpucu Yazısı (Placeholder)</label>
-              <input id="fe-cf-ph" class="input" placeholder="Örn: Yaklaşık kaç m²?" />
-            </div>
-          </div>
-          <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;">
-            <label style="display:inline-flex;align-items:center;gap:6px;font-size:13px;cursor:pointer;">
-              <input id="fe-cf-req" type="checkbox" checked /> Zorunlu alan olsun
-            </label>
-            <button type="button" id="fe-add-cf" class="btn btn-secondary btn-sm">${icon('plus', 14)} Özel Alan Ekle</button>
-          </div>
+          <div id="fe-fields-slot"></div>
         </div>
 
         <!-- 4. PERSONEL, SAATLER & WHATSAPP MESAJI -->
@@ -319,6 +430,11 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
     `;
 
     getBrandingState = renderBrandingEditor(container.querySelector('#fe-branding-slot'), draft.branding);
+    renderCustomFieldsEditor(container.querySelector('#fe-fields-slot'), draft.customFields, {
+      onChange: (updated) => {
+        draft.customFields = updated;
+      }
+    });
 
     const cancelBtn = container.querySelector('#fe-cancel');
     if (cancelBtn && onCancel) cancelBtn.addEventListener('click', onCancel);
@@ -391,29 +507,6 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
           draft.customFields.push({ ...pf });
           draw();
         }
-      });
-    });
-
-    // Kendi özel alanını ekle
-    container.querySelector('#fe-add-cf').addEventListener('click', () => {
-      syncTopInputs();
-      const label = container.querySelector('#fe-cf-label').value.trim();
-      if (!label) return showToast('Önce özel alan adını yaz.', 'error');
-      draft.customFields.push({
-        key: 'cf_' + slugify(label).replace(/-/g, '_') + '_' + Math.random().toString(36).slice(2, 4),
-        label,
-        placeholder: container.querySelector('#fe-cf-ph').value.trim() || `${label} giriniz`,
-        required: container.querySelector('#fe-cf-req').checked,
-        uppercase: false
-      });
-      draw();
-    });
-
-    container.querySelectorAll('[data-rm-field]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        syncTopInputs();
-        draft.customFields.splice(Number(btn.dataset.rmField), 1);
-        draw();
       });
     });
 
