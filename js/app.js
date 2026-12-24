@@ -4,6 +4,7 @@ import { getBranding, applyBusinessBranding, resetBodyBranding, renderBrandingEd
 import { getBusinessFields, getSectorTitle, getReadyActionLabel, buildReadyMessage, renderFullBusinessEditor, renderCustomFieldsEditor } from './custom-biz-editor.js';
 import { activatePageEffects } from './effects.js';
 import { mountMusicPlayer, destroyMusicPlayer } from './music-player.js';
+import { sendNtfyPush, showLocalNotification, requestBrowserNotificationPermission, generateDefaultNotifyTopic } from './notify.js';
 import {
   loadPublicBusinesses,
   loadBusySlots,
@@ -65,6 +66,7 @@ let state = {
   homeSectorFilter: 'all',
   heroSlideIndex: 0,
   heroTimer: null,
+  panelPollTimer: null,
   panelPins: new Map(),
   panelAppointments: new Map(),
   adminPinSession: null,
@@ -145,6 +147,10 @@ async function render() {
   if (state.heroTimer) {
     clearInterval(state.heroTimer);
     state.heroTimer = null;
+  }
+  if (state.panelPollTimer) {
+    clearInterval(state.panelPollTimer);
+    state.panelPollTimer = null;
   }
   const route = parseRoute();
   if (route.view !== 'booking') {
@@ -961,9 +967,11 @@ async function renderBooking(slug, reloadBusy = true) {
       }
     });
 
+    const code = generateBookingCode();
     const newApt = {
       id: 'apt-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5),
-      bookingCode: generateBookingCode(),
+      bookingCode: code,
+      customerNotifyTopic: `randevupro-m-${code.toLowerCase()}`,
       businessId: business.id,
       customerName: cleanName,
       customerPhone: cleanPhone,
@@ -984,9 +992,19 @@ async function renderBooking(slug, reloadBusy = true) {
       state.lastBookingAt = Date.now();
       state.localAppointments = await loadAllLocalAppointments();
       state.booking.confirmedApt = newApt;
+      // 1) İşletmeye 0 TL anlık telefon push bildirimi (ntfy.sh)
+      if (business.notifyTopic) {
+        const srvText = newApt.services.map(s => s.name).join(', ');
+        sendNtfyPush(
+          business.notifyTopic,
+          `Yeni Randevu - ${business.name}`,
+          `${newApt.customerName} (${newApt.customerPhone})\n${formatTurkishDate(newApt.date)} · ${newApt.time}\nIslem: ${srvText}\nKod: ${newApt.bookingCode}`
+        );
+      }
+      // 2) İşletmeye hazır WhatsApp mesajını aç
       const wpUrl = buildCustomerBookingWhatsApp(business, newApt);
       openWhatsAppSafe(wpUrl);
-      showToast('Randevu alındı — işletmeye WhatsApp açılıyor!');
+      showToast('Randevu alındı — işletmeye bildirim ve WhatsApp gönderiliyor!');
       renderBooking(slug, false);
     } catch (err) {
       showToast(err.message || 'Randevu kaydedilemedi', 'error');
@@ -1045,6 +1063,7 @@ function renderBookingSuccess(business, sector, apt) {
             <a href="${navLinks.apple}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">${icon('mapPin', 13)} Apple</a>
           </div>
           <button type="button" id="btn-ics" class="btn btn-secondary btn-block">${icon('calendar', 16)} Telefon Takvimine Ekle (.ics)</button>
+          ${apt.customerNotifyTopic ? `<a href="https://ntfy.sh/${encodeURIComponent(apt.customerNotifyTopic)}" target="_blank" rel="noopener" class="btn btn-secondary btn-block">${icon('zap', 15)} Anlık Durum Bildirimlerini Aç (Canlı Takip)</a>` : ''}
           <button type="button" id="btn-new-booking" class="btn btn-outline btn-block">Yeni Randevu Oluştur</button>
         </div>
       </div>
@@ -1138,7 +1157,8 @@ async function renderPanel(slug) {
           <span class="logo-badge" style="background:${sector.color};">${sectorIcon(business.sector, 16)}</span>
           <span>${escapeHtml(business.name)}</span>
         </a>
-        <div style="display:flex;gap:8px;">
+        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+          ${('Notification' in window && Notification.permission !== 'granted') ? `<button type="button" id="btn-enable-notif" class="btn btn-secondary btn-sm">${icon('zap', 14)} Bildirimleri Aç</button>` : ''}
           <a href="#/b/${encodeURIComponent(business.slug)}" class="btn btn-secondary btn-sm">Müşteri Linki</a>
           <button type="button" id="btn-copy-link" class="btn btn-dark btn-sm">${icon('copy', 14)} Kopyala</button>
         </div>
@@ -1180,6 +1200,39 @@ async function renderPanel(slug) {
   document.getElementById('btn-copy-link').addEventListener('click', () => {
     copyText(getBookingUrl(business.slug), 'Müşteri randevu linki kopyalandı!');
   });
+
+  const enableNotifBtn = document.getElementById('btn-enable-notif');
+  if (enableNotifBtn) {
+    enableNotifBtn.addEventListener('click', async () => {
+      const perm = await requestBrowserNotificationPermission();
+      if (perm === 'granted') {
+        showLocalNotification(business.name, 'Anlık sesli randevu bildirimleri açıldı!');
+        enableNotifBtn.remove();
+      } else {
+        showToast('Tarayıcı bildirim izni verilmedi.', 'error');
+      }
+    });
+  }
+
+  // Esnaf paneli açıkken 20 sn'de bir yeni randevu kontrolü + sesli bildirim
+  const knownIds = new Set(bizApts.map(a => a.id));
+  state.panelPollTimer = setInterval(async () => {
+    try {
+      const latest = await loadPanelAppointments(business.id, activePin);
+      const newlyArrived = latest.filter(a => !knownIds.has(a.id));
+      if (newlyArrived.length > 0) {
+        newlyArrived.forEach(a => knownIds.add(a.id));
+        state.panelAppointments.set(business.id, latest);
+        const first = newlyArrived[0];
+        showLocalNotification(
+          `Yeni Randevu: ${first.customerName}`,
+          `${formatTurkishDate(first.date)} · ${first.time} — ${first.services.map(s => s.name).join(', ')}`
+        );
+        showToast(`Yeni randevu geldi: ${first.customerName}!`);
+        if (state.panelTab === 'appointments') renderPanel(slug);
+      }
+    } catch {}
+  }, 20000);
 
   appEl.querySelectorAll('[data-ptab]').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -1373,8 +1426,15 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
       try {
         const updated = await rescheduleAppointment(business, activePin, targetApt, newDate, newTime, newStaff, reason);
         state.rescheduleAptId = null;
+        if (targetApt.customerNotifyTopic) {
+          sendNtfyPush(
+            targetApt.customerNotifyTopic,
+            `Randevu Saati Degisti - ${business.name}`,
+            `Eski: ${formatTurkishDate(oldDate)} ${oldTime}\nYeni: ${formatTurkishDate(newDate)} ${newTime}${reason ? `\nNot: ${reason}` : ''}`
+          );
+        }
         openWhatsAppSafe(buildRescheduleWhatsApp(business, updated, oldDate, oldTime, reason));
-        showToast('Tarih/saat güncellendi — müşteriye WhatsApp açılıyor!');
+        showToast('Tarih/saat güncellendi — bildirim ve WhatsApp gönderiliyor!');
         renderPanel(business.slug);
       } catch (err) {
         showToast(err.message || 'Güncellenemedi', 'error');
@@ -1390,9 +1450,16 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
       try {
         await updateAppointmentStatus(business.id, activePin, id, newStatus);
         if (targetApt) {
+          if (targetApt.customerNotifyTopic) {
+            sendNtfyPush(
+              targetApt.customerNotifyTopic,
+              `${STATUS_META[newStatus].label} - ${business.name}`,
+              `${targetApt.customerName}, ${formatTurkishDate(targetApt.date)} ${targetApt.time} randevunuzun durumu: ${STATUS_META[newStatus].label}.`
+            );
+          }
           openWhatsAppSafe(buildStatusWhatsApp(business, targetApt, newStatus));
         }
-        showToast(`${STATUS_META[newStatus].label} — müşteriye WhatsApp açılıyor!`);
+        showToast(`${STATUS_META[newStatus].label} — bildirim ve WhatsApp gönderiliyor!`);
         renderPanel(business.slug);
       } catch (err) {
         showToast(err.message || 'Güncellenemedi', 'error');
@@ -1751,6 +1818,14 @@ function renderPanelSettings(container, business, sector, activePin) {
           </div>
         </div>
         <div class="form-group">
+          <label>Anlık Telefon Push Bildirim Kanalı (Ücretsiz ntfy.sh — Opsiyonel)</label>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <input id="bs-notify-topic" class="input" style="flex:1;min-width:200px;" value="${escapeHtml(business.notifyTopic || '')}" placeholder="Örn: ${escapeHtml(generateDefaultNotifyTopic(business.slug))}" />
+            <button type="button" id="bs-test-notify" class="btn btn-secondary btn-sm">${icon('zap', 14)} Test Bildirimi At</button>
+          </div>
+          <div class="muted small mt-1">Esnaf telefonuna ücretsiz <strong>ntfy</strong> uygulamasını indirip bu kanal adına abone olursa, müşteri randevu aldığı saniye sesli bildirim düşer.</div>
+        </div>
+        <div class="form-group">
           <label>Usta / Personeller (Virgülle ayırın)</label>
           <input id="bs-staff" class="input" value="${escapeHtml((business.staff || []).join(', '))}" />
         </div>
@@ -1856,11 +1931,26 @@ function renderPanelSettings(container, business, sector, activePin) {
     });
   }
 
+  const bsTestNotifyBtn = document.getElementById('bs-test-notify');
+  if (bsTestNotifyBtn) {
+    bsTestNotifyBtn.addEventListener('click', async () => {
+      const topicEl = document.getElementById('bs-notify-topic');
+      let topic = topicEl.value.trim();
+      if (!topic) {
+        topic = generateDefaultNotifyTopic(business.slug);
+        topicEl.value = topic;
+      }
+      const ok = await sendNtfyPush(topic, `Test Bildirimi - ${business.name}`, 'RandevuPro anlik bildirim baglantisi basarili!');
+      showToast(ok ? `Test bildirimi gönderildi! (Kanal: ${topic})` : 'Bildirim gönderilemedi', ok ? 'success' : 'error');
+    });
+  }
+
   document.getElementById('biz-settings-form').addEventListener('submit', async e => {
     e.preventDefault();
     business.name = document.getElementById('bs-name').value.trim();
     business.phone = document.getElementById('bs-phone').value.trim();
     business.address = document.getElementById('bs-address').value.trim();
+    business.notifyTopic = document.getElementById('bs-notify-topic')?.value.trim() || '';
     const parsedLoc = parseCoords(document.getElementById('bs-location').value);
     business.location = parsedLoc || null;
     if (parsedLoc) {
