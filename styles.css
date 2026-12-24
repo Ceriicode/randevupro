@@ -243,14 +243,92 @@ button, input, select, textarea { font-family: inherit; }
 
 .trust-item .ic { color: #10b981; }
 
-/* Interactive Phone Mockup in Hero */
+/* Interactive Phone Carousel in Hero */
+.hero-carousel-wrap {
+  position: relative;
+  max-width: 390px;
+  margin: 0 auto;
+}
+
+.carousel-stage {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .phone-frame {
   background: var(--zinc-950);
   border-radius: 34px;
   padding: 11px;
   box-shadow: var(--shadow-lg), 0 0 0 1px rgba(255,255,255,0.08) inset;
-  max-width: 360px;
+  width: 100%;
+  max-width: 348px;
   margin: 0 auto;
+  transition: transform 0.25s ease;
+}
+
+.carousel-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 5;
+  width: 36px;
+  height: 36px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.94);
+  color: var(--zinc-900);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s, background 0.15s;
+}
+
+.carousel-arrow:hover {
+  background: #fff;
+  transform: translateY(-50%) scale(1.06);
+}
+
+.carousel-arrow.prev { left: -14px; }
+.carousel-arrow.next { right: -14px; }
+
+@media (max-width: 460px) {
+  .carousel-arrow.prev { left: -6px; }
+  .carousel-arrow.next { right: -6px; }
+}
+
+.carousel-dots {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+}
+
+.carousel-dot {
+  height: 8px;
+  width: 8px;
+  border-radius: 999px;
+  border: none;
+  background: var(--zinc-300);
+  padding: 0;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.carousel-dot.active {
+  width: 24px;
+  background: var(--zinc-950);
+}
+
+.carousel-caption {
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--zinc-500);
+  margin-top: 6px;
 }
 
 .phone-screen {

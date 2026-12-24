@@ -58,6 +58,8 @@ let state = {
   localAppointments: [],
   mode: 'local',
   homeSectorFilter: 'all',
+  heroSlideIndex: 0,
+  heroTimer: null,
   panelPins: new Map(),
   panelAppointments: new Map(),
   adminPinSession: null,
@@ -134,6 +136,10 @@ function parseRoute() {
 }
 
 async function render() {
+  if (state.heroTimer) {
+    clearInterval(state.heroTimer);
+    state.heroTimer = null;
+  }
   const route = parseRoute();
   if (route.view === 'home') {
     setTheme();
@@ -151,11 +157,121 @@ async function render() {
 // ==========================================
 // 1. PROFESYONEL VİTRİN / LANDING (#/)
 // ==========================================
+const HERO_SLIDES = [
+  {
+    slug: 'usta-eller-oto',
+    badge: 'Oto Servis & Sanayi',
+    accent: '#ea580c',
+    name: 'Usta Eller Oto Servis',
+    address: 'Silivri Sanayi Sitesi B Blok No:14',
+    themeBg: '#ffffff',
+    themeCardBg: '#fafafa',
+    themeActiveBg: '#fff7ed',
+    themeText: '#09090b',
+    themeMuted: '#71717a',
+    services: [
+      { title: 'Periyodik Yağ & Filtre', meta: '60 dk · Ahmet Usta', price: '2.500 ₺', active: true },
+      { title: 'Fren Balata & Disk', meta: '90 dk · Lift 2', price: '3.200 ₺', active: false }
+    ],
+    slots: ['10:00', '11:30', '14:00', '15:30'],
+    busySlot: '10:00',
+    selectedSlot: '11:30'
+  },
+  {
+    slug: 'silivri-pro-detailing',
+    badge: 'Oto Yıkama & Detailing · Koyu Tema',
+    accent: '#0284c7',
+    name: 'Silivri Pro Detailing',
+    address: 'Alipaşa Mah. E-5 Yan Yol No:42',
+    themeBg: '#141417',
+    themeCardBg: '#1c1c20',
+    themeActiveBg: 'rgba(2, 132, 199, 0.16)',
+    themeText: '#fafafa',
+    themeMuted: '#a1a1aa',
+    services: [
+      { title: 'VIP Köpük & Hızlı Cila', meta: '60 dk · İstasyon 1', price: '850 ₺', active: true },
+      { title: 'Seramik Kaplama', meta: '6 saat · Detailing Odası', price: '12.000 ₺', active: false }
+    ],
+    slots: ['11:00', '13:00', '15:00', '17:00'],
+    busySlot: '11:00',
+    selectedSlot: '13:00'
+  },
+  {
+    slug: 'aura-guzellik-silivri',
+    badge: 'Güzellik & Bakım · Sıcak Krem',
+    accent: '#be185d',
+    name: 'Aura Güzellik Silivri',
+    address: 'Mimar Sinan Mah. Sahil Cad. No:26',
+    themeBg: '#fffdf9',
+    themeCardBg: '#f6f1ea',
+    themeActiveBg: '#fdf2f8',
+    themeText: '#09090b',
+    themeMuted: '#71717a',
+    services: [
+      { title: 'Hydrafacial Cilt Bakımı', meta: '60 dk · Selin Hanım', price: '1.500 ₺', active: true },
+      { title: 'Protez Tırnak / Kalıcı Oje', meta: '60 dk · Buse Hanım', price: '850 ₺', active: false }
+    ],
+    slots: ['10:30', '12:00', '14:30', '16:00'],
+    busySlot: '12:00',
+    selectedSlot: '14:30'
+  }
+];
+
+function renderHeroPhoneSlide(slide) {
+  const isDark = slide.themeBg === '#141417';
+  const borderCol = isDark ? '#27272a' : '#e4e4e7';
+  return `
+    <a href="#/b/${encodeURIComponent(slide.slug)}" style="display:block;width:100%;">
+      <div class="phone-frame">
+        <div class="phone-screen" style="background:${slide.themeBg};">
+          <div class="phone-header" style="border-bottom:2px solid ${slide.accent};">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+              <span style="font-size:10.5px;font-weight:700;color:${slide.accent};letter-spacing:0.05em;text-transform:uppercase;">${escapeHtml(slide.badge)}</span>
+              <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#a1a1aa;"><span class="live-dot" style="width:6px;height:6px;"></span> Açık</span>
+            </div>
+            <div style="font-weight:800;font-size:16px;letter-spacing:-0.02em;color:#fff;">${escapeHtml(slide.name)}</div>
+            <div style="font-size:11.5px;color:#a1a1aa;margin-top:2px;">${escapeHtml(slide.address)}</div>
+          </div>
+          <div class="phone-body">
+            <div style="font-size:11px;font-weight:700;color:${slide.themeMuted};text-transform:uppercase;letter-spacing:0.06em;">1. İşlem Seçimi</div>
+            ${slide.services.map(sv => `
+              <div class="mock-row" style="background:${sv.active ? slide.themeActiveBg : slide.themeCardBg};border-color:${sv.active ? slide.accent : borderCol};">
+                <div>
+                  <div style="font-weight:700;color:${slide.themeText};">${escapeHtml(sv.title)}</div>
+                  <div style="font-size:11px;color:${slide.themeMuted};">${escapeHtml(sv.meta)}</div>
+                </div>
+                <strong class="tabular" style="color:${sv.active ? slide.accent : slide.themeText};">${escapeHtml(sv.price)}</strong>
+              </div>
+            `).join('')}
+            <div style="font-size:11px;font-weight:700;color:${slide.themeMuted};text-transform:uppercase;letter-spacing:0.06em;margin-top:4px;">2. Müsait Saatler (Bugün)</div>
+            <div class="mock-slots">
+              ${slide.slots.map(t => {
+                const isBusy = t === slide.busySlot;
+                const isSel = t === slide.selectedSlot;
+                const bg = isSel ? slide.accent : isBusy ? (isDark ? '#1c1c20' : '#f4f4f5') : 'transparent';
+                const col = isSel ? '#fff' : isBusy ? '#71717a' : slide.themeText;
+                return `<div class="mock-slot" style="background:${bg};color:${col};border-color:${isSel ? slide.accent : borderCol};${isBusy ? 'text-decoration:line-through;opacity:0.55;' : ''}">${t}</div>`;
+              }).join('')}
+            </div>
+            <div style="background:${slide.accent};color:#fff;text-align:center;padding:10px;border-radius:10px;font-weight:700;font-size:12.5px;margin-top:4px;">
+              Randevuyu Onayla & WhatsApp'a Gönder →
+            </div>
+          </div>
+        </div>
+      </div>
+    </a>
+  `;
+}
+
 function renderHome() {
   const activeBusinesses = state.businesses.filter(b => b.active !== false);
   const filteredBiz = state.homeSectorFilter === 'all'
     ? activeBusinesses
     : activeBusinesses.filter(b => b.sector === state.homeSectorFilter);
+
+  const missingSamples = !activeBusinesses.some(b => b.slug === 'usta-eller-oto') || !activeBusinesses.some(b => b.slug === 'silivri-pro-detailing');
+  const firstDemoSlug = activeBusinesses[0]?.slug || 'usta-eller-oto';
+  const currentSlide = HERO_SLIDES[state.heroSlideIndex % HERO_SLIDES.length];
 
   const modePill = state.mode === 'cloud'
     ? `<span class="mode-pill cloud">${icon('cloud', 14)} Canlı Bulut</span>`
@@ -198,8 +314,8 @@ function renderHome() {
               Müşteriniz Instagram'dan veya QR koddan işlemini seçsin, size sadece tek tıkla onaylamak kalsın.
             </p>
             <div class="hero-actions">
-              <a href="#/b/usta-eller-oto" class="btn btn-dark btn-lg">
-                ${icon('wrench', 17)} Oto Sanayi Demosunu Aç ${icon('arrowRight', 16)}
+              <a href="#/b/${encodeURIComponent(firstDemoSlug)}" class="btn btn-dark btn-lg">
+                ${icon('wrench', 17)} Canlı Demoyu Aç ${icon('arrowRight', 16)}
               </a>
               <a href="#/admin" class="btn btn-secondary btn-lg">
                 ${icon('plus', 17)} 2 Dakikada Dükkan Aç
@@ -212,49 +328,21 @@ function renderHome() {
             </div>
           </div>
 
-          <!-- CANLI TELEFON ÖNİZLEME MAKETİ -->
-          <div>
-            <a href="#/b/usta-eller-oto" style="display:block;">
-              <div class="phone-frame">
-                <div class="phone-screen">
-                  <div class="phone-header">
-                    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-                      <span style="font-size:11px;font-weight:700;color:#fb923c;letter-spacing:0.05em;text-transform:uppercase;">Oto Servis & Sanayi</span>
-                      <span style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:#a1a1aa;"><span class="live-dot" style="width:6px;height:6px;"></span> Açık</span>
-                    </div>
-                    <div style="font-weight:800;font-size:16px;letter-spacing:-0.02em;">Usta Eller Oto Servis</div>
-                    <div style="font-size:11.5px;color:#a1a1aa;margin-top:2px;">Silivri Sanayi Sitesi B Blok No:14</div>
-                  </div>
-                  <div class="phone-body">
-                    <div style="font-size:11px;font-weight:700;color:#71717a;text-transform:uppercase;letter-spacing:0.06em;">1. İşlem Seçimi</div>
-                    <div class="mock-row active">
-                      <div>
-                        <div style="font-weight:700;color:#09090b;">Periyodik Yağ & Filtre</div>
-                        <div style="font-size:11px;color:#71717a;">60 dk · Ahmet Usta</div>
-                      </div>
-                      <strong class="tabular" style="color:#ea580c;">2.500 ₺</strong>
-                    </div>
-                    <div class="mock-row">
-                      <div>
-                        <div style="font-weight:700;color:#09090b;">Fren Balata & Disk</div>
-                        <div style="font-size:11px;color:#71717a;">90 dk · Lift 2</div>
-                      </div>
-                      <strong class="tabular" style="color:#09090b;">3.200 ₺</strong>
-                    </div>
-                    <div style="font-size:11px;font-weight:700;color:#71717a;text-transform:uppercase;letter-spacing:0.06em;margin-top:4px;">2. Müsait Saatler (Bugün)</div>
-                    <div class="mock-slots">
-                      <div class="mock-slot busy">10:00</div>
-                      <div class="mock-slot selected">11:30</div>
-                      <div class="mock-slot">14:00</div>
-                      <div class="mock-slot">15:30</div>
-                    </div>
-                    <div style="background:#09090b;color:#fff;text-align:center;padding:10px;border-radius:10px;font-weight:700;font-size:12.5px;margin-top:4px;">
-                      Randevuyu Onayla & WhatsApp'a Gönder →
-                    </div>
-                  </div>
-                </div>
+          <!-- SAĞA-SOLA KAYAR CANLI TELEFON VİTRİNİ (3 FARKLI İŞLETME REKLAMI) -->
+          <div class="hero-carousel-wrap" id="hero-carousel">
+            <div class="carousel-stage">
+              <button type="button" class="carousel-arrow prev" id="hero-prev" aria-label="Önceki işletme">${icon('arrowLeft', 16)}</button>
+              <div id="hero-slide-slot" style="width:100%;">
+                ${renderHeroPhoneSlide(currentSlide)}
               </div>
-            </a>
+              <button type="button" class="carousel-arrow next" id="hero-next" aria-label="Sonraki işletme">${icon('arrowRight', 16)}</button>
+            </div>
+            <div class="carousel-dots">
+              ${HERO_SLIDES.map((s, idx) => `
+                <button type="button" class="carousel-dot ${idx === (state.heroSlideIndex % HERO_SLIDES.length) ? 'active' : ''}" data-hero-dot="${idx}" aria-label="${escapeHtml(s.name)}"></button>
+              `).join('')}
+            </div>
+            <div class="carousel-caption" id="hero-caption">${state.heroSlideIndex % HERO_SLIDES.length + 1} / ${HERO_SLIDES.length} · ${escapeHtml(currentSlide.name)} (Kaydır veya tıkla)</div>
           </div>
         </div>
       </div>
@@ -266,9 +354,12 @@ function renderHome() {
         <div class="section-head">
           <div>
             <div class="section-kicker">Canlı İşletme Demoları</div>
-            <h2 class="section-title">5 farklı sektör için anında hazır şablonlar</h2>
+            <h2 class="section-title">Sektörünüze özel anında hazır işletmeler</h2>
           </div>
-          <span class="muted small">Esnaf paneli demo PIN: <strong style="color:var(--zinc-900);">1234</strong></span>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+            ${missingSamples ? `<button type="button" id="home-restore-samples" class="btn btn-dark btn-sm">${icon('plus', 14)} Örnek 2 İşletmeyi Geri Getir</button>` : ''}
+            <span class="muted small">Esnaf paneli demo PIN: <strong style="color:var(--zinc-900);">1234</strong></span>
+          </div>
         </div>
 
         <div class="filter-bar">
@@ -458,6 +549,71 @@ function renderHome() {
       renderHome();
     });
   });
+
+  // Ana sayfadan tek tıkla örnek 2 işletmeyi geri getir
+  const homeRestoreBtn = document.getElementById('home-restore-samples');
+  if (homeRestoreBtn) {
+    homeRestoreBtn.addEventListener('click', async () => {
+      try {
+        await restoreTwoSampleBusinesses(state.adminPinSession || getAdminPin());
+        await refreshBusinesses();
+        showToast('Usta Eller Oto Servis ve Silivri Pro Detailing geri eklendi!');
+        renderHome();
+      } catch (err) {
+        showToast(err.message || 'Geri yüklemek için Yönetici panelinden giriş yapın.', 'error');
+      }
+    });
+  }
+
+  // Hero Sağa-Sola Kayar Carousel (Oklar + Noktalar + Parmakla Swipe + 5sn Otomatik)
+  const updateHeroSlide = (nextIdx) => {
+    state.heroSlideIndex = (nextIdx + HERO_SLIDES.length) % HERO_SLIDES.length;
+    const s = HERO_SLIDES[state.heroSlideIndex];
+    const slot = document.getElementById('hero-slide-slot');
+    const cap = document.getElementById('hero-caption');
+    if (slot) slot.innerHTML = renderHeroPhoneSlide(s);
+    if (cap) cap.textContent = `${state.heroSlideIndex + 1} / ${HERO_SLIDES.length} · ${s.name} (Kaydır veya tıkla)`;
+    appEl.querySelectorAll('[data-hero-dot]').forEach(d => {
+      d.classList.toggle('active', Number(d.dataset.heroDot) === state.heroSlideIndex);
+    });
+  };
+
+  const resetHeroTimer = () => {
+    if (state.heroTimer) clearInterval(state.heroTimer);
+    state.heroTimer = setInterval(() => updateHeroSlide(state.heroSlideIndex + 1), 5000);
+  };
+
+  document.getElementById('hero-prev')?.addEventListener('click', () => {
+    updateHeroSlide(state.heroSlideIndex - 1);
+    resetHeroTimer();
+  });
+
+  document.getElementById('hero-next')?.addEventListener('click', () => {
+    updateHeroSlide(state.heroSlideIndex + 1);
+    resetHeroTimer();
+  });
+
+  appEl.querySelectorAll('[data-hero-dot]').forEach(dot => {
+    dot.addEventListener('click', () => {
+      updateHeroSlide(Number(dot.dataset.heroDot));
+      resetHeroTimer();
+    });
+  });
+
+  const carouselEl = document.getElementById('hero-carousel');
+  if (carouselEl) {
+    let startX = 0;
+    carouselEl.addEventListener('touchstart', e => { startX = e.touches[0].clientX; }, { passive: true });
+    carouselEl.addEventListener('touchend', e => {
+      const diff = e.changedTouches[0].clientX - startX;
+      if (Math.abs(diff) > 40) {
+        updateHeroSlide(state.heroSlideIndex + (diff < 0 ? 1 : -1));
+        resetHeroTimer();
+      }
+    }, { passive: true });
+  }
+
+  resetHeroTimer();
 }
 
 // ==========================================
