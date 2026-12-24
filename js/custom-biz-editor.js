@@ -1,7 +1,7 @@
 // Serbest İşletme Oluşturucu & Tam Düzenleyici
 // Kalıba bağlı kalmadan tek tek hizmet, özel müşteri alanı, personel, saat ve görünüm ekleme.
 import { SECTORS } from './templates.js';
-import { escapeHtml, slugify, formatDuration, formatPrice, showToast } from './utils.js';
+import { escapeHtml, slugify, formatServiceDuration, formatServicePrice, serviceSlotMinutes, showToast } from './utils.js';
 import { getBranding, renderBrandingEditor } from './branding-ui.js';
 import { icon } from './icons.js';
 
@@ -165,35 +165,50 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
           <div class="service-list mb-2">
             ${draft.services.length === 0
               ? `<div class="small muted" style="padding:10px;border:1px dashed var(--zinc-300);border-radius:10px;text-align:center;">Henüz işlem eklenmedi. Aşağıdan ilk işlemini ekle.</div>`
-              : draft.services.map((s, idx) => `
+              : draft.services.map((s, idx) => {
+                const durText = formatServiceDuration(s);
+                const priceText = formatServicePrice(s);
+                const metaParts = [s.category, durText, priceText].filter(Boolean);
+                return `
                 <div class="service-item" style="cursor:default;">
                   <div>
                     <div class="service-name">${escapeHtml(s.name)}</div>
-                    <div class="service-meta tabular">${s.category ? escapeHtml(s.category) + ' · ' : ''}${formatDuration(s.duration)} · ${formatPrice(s.price)}</div>
+                    <div class="service-meta tabular">${escapeHtml(metaParts.join(' · ') || 'Süre ve fiyat belirtilmedi')}</div>
                   </div>
                   <button type="button" class="btn btn-danger btn-sm" data-rm-srv="${idx}">Sil</button>
                 </div>
-              `).join('')}
+              `;
+              }).join('')}
           </div>
 
           <div class="form-row">
             <div class="form-group">
               <label>İşlem Adı</label>
-              <input id="fe-srv-name" class="input" placeholder="Örn: Yağ & Filtre Değişimi" />
+              <input id="fe-srv-name" class="input" placeholder="Örn: Ahşap Kapı / Yağ Değişimi" />
             </div>
             <div class="form-group">
               <label>Kategori (Opsiyonel)</label>
-              <input id="fe-srv-cat" class="input" placeholder="Örn: Bakım" />
+              <input id="fe-srv-cat" class="input" placeholder="Örn: Oda, Giriş / Bakım" />
             </div>
           </div>
           <div class="form-row">
             <div class="form-group">
-              <label>Süre (Dakika)</label>
-              <input id="fe-srv-dur" class="input" type="number" min="5" step="5" value="45" />
+              <label>Süre (Opsiyonel)</label>
+              <div style="display:flex;gap:6px;">
+                <input id="fe-srv-dur" class="input" type="number" min="1" step="1" value="" placeholder="Örn: 3" style="flex:1;" />
+                <select id="fe-srv-dur-unit" class="select" style="width:115px;">
+                  <option value="min">Dakika</option>
+                  <option value="hour">Saat</option>
+                  <option value="day">Gün</option>
+                </select>
+              </div>
             </div>
             <div class="form-group">
-              <label>Fiyat (TL)</label>
-              <input id="fe-srv-price" class="input" type="number" min="0" step="50" value="500" />
+              <label>Fiyat (TL) ve Birim / Adet (Opsiyonel)</label>
+              <div style="display:flex;gap:6px;">
+                <input id="fe-srv-price" class="input" type="number" min="0" step="1" value="" placeholder="Fiyat (boş kalabilir)" style="flex:1;" />
+                <input id="fe-srv-unit" class="input" type="text" value="" placeholder="adet, m², takım..." style="flex:1;" />
+              </div>
             </div>
           </div>
           <button type="button" id="fe-add-srv" class="btn btn-secondary btn-sm">${icon('plus', 14)} İşlemi Listeye Ekle</button>
@@ -341,13 +356,21 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
       syncTopInputs();
       const sName = container.querySelector('#fe-srv-name').value.trim();
       if (!sName) return showToast('Önce işlem adını yaz.', 'error');
-      draft.services.push({
+      const durRaw = container.querySelector('#fe-srv-dur').value.trim();
+      const durUnit = container.querySelector('#fe-srv-dur-unit').value;
+      const priceRaw = container.querySelector('#fe-srv-price').value.trim();
+      const priceUnit = container.querySelector('#fe-srv-unit').value.trim();
+      const newSrv = {
         id: 'srv-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4),
         name: sName,
-        category: container.querySelector('#fe-srv-cat').value.trim() || 'Genel',
-        duration: Number(container.querySelector('#fe-srv-dur').value) || 30,
-        price: Number(container.querySelector('#fe-srv-price').value) || 0
-      });
+        category: container.querySelector('#fe-srv-cat').value.trim(),
+        durationValue: durRaw === '' ? '' : Number(durRaw),
+        durationUnit: durUnit,
+        price: priceRaw === '' ? '' : Number(priceRaw),
+        priceUnit
+      };
+      newSrv.duration = serviceSlotMinutes(newSrv);
+      draft.services.push(newSrv);
       draw();
     });
 

@@ -46,12 +46,47 @@ export function formatPrice(amount) {
   return num.toLocaleString('tr-TR') + ' ₺';
 }
 
+export function formatServicePrice(service) {
+  if (!service) return '';
+  const hasPrice = service.price !== '' && service.price !== null && service.price !== undefined && Number(service.price) > 0;
+  const unit = (service.priceUnit || '').trim();
+  if (!hasPrice) return unit ? unit : '';
+  const base = formatPrice(service.price);
+  return unit ? `${base} / ${unit}` : base;
+}
+
 export function formatDuration(mins) {
   const m = Number(mins) || 0;
+  if (m <= 0) return '';
   if (m < 60) return `${m} dk`;
   const h = Math.floor(m / 60);
   const rem = m % 60;
   return rem ? `${h} sa ${rem} dk` : `${h} saat`;
+}
+
+export function formatServiceDuration(service) {
+  if (!service) return '';
+  const val = Number(service.durationValue);
+  const unit = service.durationUnit || 'min';
+  if (val > 0) {
+    if (unit === 'day') return `${val} gün`;
+    if (unit === 'hour') return `${val} saat`;
+    return `${val} dk`;
+  }
+  if (service.durationValue === '' || service.durationValue === null) return '';
+  return formatDuration(service.duration);
+}
+
+export function serviceSlotMinutes(service) {
+  if (!service) return 30;
+  const val = Number(service.durationValue);
+  const unit = service.durationUnit || 'min';
+  if (val > 0) {
+    if (unit === 'day') return 60; // Günlük/çok günlük işlerde randevu keşif/teslim slotu 60 dk
+    if (unit === 'hour') return Math.min(val * 60, 480);
+    return val;
+  }
+  return Number(service.duration) || 30;
 }
 
 export function toISODate(date) {

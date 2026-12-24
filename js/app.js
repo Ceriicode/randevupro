@@ -26,7 +26,10 @@ import {
   generateBookingCode,
   slugify,
   formatPrice,
+  formatServicePrice,
   formatDuration,
+  formatServiceDuration,
+  serviceSlotMinutes,
   toISODate,
   formatTurkishDate,
   getNextDays,
@@ -507,7 +510,7 @@ async function renderBooking(slug, reloadBusy = true) {
   }
 
   const selectedServices = business.services.filter(s => state.booking.selectedServiceIds.includes(s.id));
-  const totalDuration = selectedServices.reduce((sum, s) => sum + (Number(s.duration) || 30), 0);
+  const totalDuration = selectedServices.reduce((sum, s) => sum + serviceSlotMinutes(s), 0);
   const totalPrice = selectedServices.reduce((sum, s) => sum + (Number(s.price) || 0), 0);
 
   const days = getNextDays(14, business.workHours?.closedDays || []);
@@ -553,6 +556,8 @@ async function renderBooking(slug, reloadBusy = true) {
         <div class="service-list">
           ${business.services.map(s => {
             const isSelected = state.booking.selectedServiceIds.includes(s.id);
+            const durText = formatServiceDuration(s);
+            const priceText = formatServicePrice(s);
             return `
               <div class="service-item ${isSelected ? 'selected' : ''}" data-service-id="${escapeHtml(s.id)}">
                 <div style="display:flex;align-items:center;gap:12px;">
@@ -560,12 +565,13 @@ async function renderBooking(slug, reloadBusy = true) {
                   <div>
                     <div class="service-name">${escapeHtml(s.name)}</div>
                     <div class="service-meta">
-                      ${s.category ? `<span>${escapeHtml(s.category)}</span><span>·</span>` : ''}
-                      <span>${icon('clock', 12)} ${formatDuration(s.duration)}</span>
+                      ${s.category ? `<span>${escapeHtml(s.category)}</span>` : ''}
+                      ${s.category && durText ? `<span>·</span>` : ''}
+                      ${durText ? `<span>${icon('clock', 12)} ${escapeHtml(durText)}</span>` : ''}
                     </div>
                   </div>
                 </div>
-                ${business.showPrices !== false ? `<div class="service-price">${formatPrice(s.price)}</div>` : ''}
+                ${business.showPrices !== false && priceText ? `<div class="service-price">${escapeHtml(priceText)}</div>` : ''}
               </div>
             `;
           }).join('')}
@@ -1219,35 +1225,50 @@ function renderPanelSettings(container, business, sector, activePin) {
     <div class="card">
       <h3 style="margin:0 0 12px;font-size:16px;font-weight:800;">Hizmetler ve Fiyatlar</h3>
       <div class="service-list mb-2">
-        ${business.services.map((s, idx) => `
+        ${business.services.map((s, idx) => {
+          const durText = formatServiceDuration(s);
+          const priceText = formatServicePrice(s);
+          const metaParts = [s.category, durText, priceText].filter(Boolean);
+          return `
           <div class="service-item" style="cursor:default;">
             <div>
               <div class="service-name">${escapeHtml(s.name)}</div>
-              <div class="service-meta tabular">${formatDuration(s.duration)} · ${formatPrice(s.price)}</div>
+              <div class="service-meta tabular">${escapeHtml(metaParts.join(' · ') || 'Süre ve fiyat belirtilmedi')}</div>
             </div>
             <button type="button" class="btn btn-danger btn-sm" data-del-service="${idx}">Sil</button>
           </div>
-        `).join('')}
+        `;
+        }).join('')}
       </div>
       <form id="add-service-form" style="border-top:1px solid var(--border);padding-top:14px;">
         <div class="form-row">
           <div class="form-group">
             <label>Yeni İşlem Adı</label>
-            <input id="ns-name" class="input" required placeholder="Örn: Balans Ayarı" />
+            <input id="ns-name" class="input" required placeholder="Örn: Ahşap Kapı / Balans Ayarı" />
           </div>
           <div class="form-group">
-            <label>Kategori</label>
-            <input id="ns-cat" class="input" placeholder="Örn: Bakım" />
+            <label>Kategori (Opsiyonel)</label>
+            <input id="ns-cat" class="input" placeholder="Örn: Oda, Giriş / Bakım" />
           </div>
         </div>
         <div class="form-row">
           <div class="form-group">
-            <label>Süre (Dakika)</label>
-            <input id="ns-dur" class="input" type="number" min="10" step="5" value="45" required />
+            <label>Süre (Opsiyonel)</label>
+            <div style="display:flex;gap:6px;">
+              <input id="ns-dur" class="input" type="number" min="1" step="1" value="" placeholder="Örn: 3" style="flex:1;" />
+              <select id="ns-dur-unit" class="select" style="width:115px;">
+                <option value="min">Dakika</option>
+                <option value="hour">Saat</option>
+                <option value="day">Gün</option>
+              </select>
+            </div>
           </div>
           <div class="form-group">
-            <label>Fiyat (TL)</label>
-            <input id="ns-price" class="input" type="number" min="0" step="50" value="500" required />
+            <label>Fiyat (TL) ve Birim / Adet (Opsiyonel)</label>
+            <div style="display:flex;gap:6px;">
+              <input id="ns-price" class="input" type="number" min="0" step="1" value="" placeholder="Boş kalabilir" style="flex:1;" />
+              <input id="ns-unit" class="input" type="text" value="" placeholder="adet, m², takım..." style="flex:1;" />
+            </div>
           </div>
         </div>
         <button type="submit" class="btn btn-dark btn-sm">${icon('plus', 14)} İşlem Ekle</button>
@@ -1364,13 +1385,21 @@ function renderPanelSettings(container, business, sector, activePin) {
 
   document.getElementById('add-service-form').addEventListener('submit', async e => {
     e.preventDefault();
-    business.services.push({
+    const durRaw = document.getElementById('ns-dur').value.trim();
+    const durUnit = document.getElementById('ns-dur-unit').value;
+    const priceRaw = document.getElementById('ns-price').value.trim();
+    const priceUnit = document.getElementById('ns-unit').value.trim();
+    const newSrv = {
       id: 'srv-' + Date.now().toString(36),
       name: document.getElementById('ns-name').value.trim(),
-      category: document.getElementById('ns-cat').value.trim() || 'Genel',
-      duration: Number(document.getElementById('ns-dur').value) || 30,
-      price: Number(document.getElementById('ns-price').value) || 0
-    });
+      category: document.getElementById('ns-cat').value.trim(),
+      durationValue: durRaw === '' ? '' : Number(durRaw),
+      durationUnit: durUnit,
+      price: priceRaw === '' ? '' : Number(priceRaw),
+      priceUnit
+    };
+    newSrv.duration = serviceSlotMinutes(newSrv);
+    business.services.push(newSrv);
     await saveBusinessSecure(activePin, business);
     await refreshBusinesses();
     showToast('Yeni işlem eklendi!');
