@@ -6,10 +6,10 @@ const STORAGE_KEY = 'randevupro_data_v1';
 const CONFIG_KEY = 'randevupro_cloud_config_v1';
 const ADMIN_PIN_KEY = 'randevupro_admin_pin_v1';
 
-// Canlı yayında tüm cihazların tek ortak ücretsiz Supabase projesine bağlanması için burayı doldurabilirsin:
+// Canlı yayında tüm cihazların tek ortak ücretsiz Supabase projesine bağlanması:
 const DEFAULT_CLOUD_CONFIG = {
-  supabaseUrl: '',
-  supabaseAnonKey: ''
+  supabaseUrl: 'https://gupoyzutfqjzloccpqas.supabase.co',
+  supabaseAnonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Imd1cG95enV0ZnFqemxvY2NwcWFzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTgxMjc0OTIsImV4cCI6MjExMzcwMzQ5Mn0.h0tPndotb9riXECzM3fTutaYOT50gufB1Bp1qk9iERY'
 };
 
 export function getCloudConfig() {
