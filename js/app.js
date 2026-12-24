@@ -379,7 +379,7 @@ function renderHome() {
           </div>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
             ${missingSamples ? `<button type="button" id="home-restore-samples" class="btn btn-dark btn-sm">${icon('plus', 14)} Örnek 2 İşletmeyi Geri Getir</button>` : ''}
-            <span class="muted small">Esnaf paneli demo PIN: <strong style="color:var(--zinc-900);">1234</strong></span>
+            <span class="muted small">Esnaf paneli demo PIN: <strong style="color:var(--text);">1234</strong></span>
           </div>
         </div>
 
@@ -1022,7 +1022,7 @@ function renderBookingSuccess(business, sector, apt) {
       <div class="card success-box">
         <div class="success-icon">${icon('checkCircle', 28)}</div>
         <h2 style="margin:0 0 8px;letter-spacing:-0.02em;">Randevunuz Alındı</h2>
-        <div class="tabular" style="display:inline-block;background:var(--zinc-100);color:var(--zinc-900);border:1px solid var(--border);font-weight:800;font-size:14px;padding:5px 14px;border-radius:999px;margin-bottom:10px;">
+        <div class="tabular" style="display:inline-block;background:rgba(255,255,255,0.08);color:var(--text);border:1px solid var(--border);font-weight:800;font-size:14px;padding:5px 14px;border-radius:999px;margin-bottom:10px;">
           Takip Kodu: ${escapeHtml(apt.bookingCode || '-')}
         </div>
         <p class="muted small" style="margin:0;">Aşağıdaki butondan tek tıkla WhatsApp üzerinden işletmeye bildirebilirsiniz.</p>
@@ -1090,7 +1090,7 @@ async function renderPanel(slug) {
           <h2 style="margin:0 0 6px;letter-spacing:-0.02em;">Esnaf Paneli Girişi</h2>
           <p class="muted small mb-2">
             ${escapeHtml(business.name)} yönetim paneli için PIN kodunu girin.
-            ${state.mode === 'local' ? `<br/>Demo PIN: <strong style="color:var(--zinc-900);">${escapeHtml(business.pin || '1234')}</strong>` : ''}
+            ${state.mode === 'local' ? `<br/>Demo PIN: <strong style="color:var(--text);">${escapeHtml(business.pin || '1234')}</strong>` : ''}
           </p>
           <form id="panel-pin-form">
             <input id="pin-input" class="input tabular" type="password" inputmode="numeric" placeholder="PIN kodu" style="text-align:center;font-size:20px;letter-spacing:0.3em;margin-bottom:12px;" autofocus />
@@ -1274,7 +1274,7 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
             <strong>İşlemler:</strong> ${escapeHtml(a.services.map(s => s.name).join(', '))}
             <span class="muted small tabular">(${formatDuration(a.totalDuration)} · ${formatPrice(a.totalPrice)})</span>
           </div>
-          ${a.staff ? `<div class="muted small">${escapeHtml(sector.staffLabel)}: <strong style="color:var(--zinc-900);">${escapeHtml(a.staff)}</strong></div>` : ''}
+          ${a.staff ? `<div class="muted small">${escapeHtml(sector.staffLabel)}: <strong style="color:var(--text);">${escapeHtml(a.staff)}</strong></div>` : ''}
 
           ${a.extra && Object.values(a.extra).some(Boolean) ? `
             <div class="apt-extra-box">
@@ -1286,7 +1286,7 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
             </div>
           ` : ''}
 
-          ${a.note ? `<div class="small" style="background:#fffbeb;border:1px solid #fde68a;padding:8px 11px;border-radius:8px;margin-top:8px;"><strong>Not:</strong> ${escapeHtml(a.note)}</div>` : ''}
+          ${a.note ? `<div class="small" style="background:rgba(245,158,11,0.12);border:1px solid rgba(245,158,11,0.32);color:#fde68a;padding:8px 11px;border-radius:8px;margin-top:8px;"><strong>Not:</strong> ${escapeHtml(a.note)}</div>` : ''}
 
           <div class="apt-actions">
             ${a.status === 'pending' ? `<button class="btn btn-dark btn-sm" data-status="${a.id}:confirmed">${icon('check', 14)} Onayla (WP)</button>` : ''}
@@ -1300,7 +1300,7 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
           </div>
 
           ${state.rescheduleAptId === a.id ? `
-            <form class="reschedule-form" data-reschedule-id="${a.id}" style="margin-top:12px;padding:12px;border-radius:10px;background:var(--zinc-50);border:1px solid var(--border);">
+            <form class="reschedule-form" data-reschedule-id="${a.id}" style="margin-top:12px;padding:12px;border-radius:10px;background:rgba(255,255,255,0.04);border:1px solid var(--border);">
               <div class="small" style="font-weight:800;margin-bottom:8px;">Randevu Tarih / Saat Değiştir ve Müşteriye WhatsApp'tan Bildir</div>
               <div class="form-row">
                 <div class="form-group">
@@ -1907,7 +1907,7 @@ function renderAdmin() {
           <h2 style="margin:0 0 6px;letter-spacing:-0.02em;">Süper Admin Girişi</h2>
           <p class="muted small mb-2">
             Yeni dükkan açmak ve sistemi yönetmek için PIN girin.
-            ${state.mode === 'local' ? `<br/>Varsayılan PIN: <strong style="color:var(--zinc-900);">${escapeHtml(getAdminPin())}</strong>` : ''}
+            ${state.mode === 'local' ? `<br/>Varsayılan PIN: <strong style="color:var(--text);">${escapeHtml(getAdminPin())}</strong>` : ''}
           </p>
           <form id="admin-pin-form">
             <input id="admin-pin-input" class="input tabular" type="password" inputmode="numeric" placeholder="Yönetici PIN" style="text-align:center;font-size:20px;letter-spacing:0.3em;margin-bottom:12px;" autofocus />
@@ -2004,7 +2004,7 @@ function renderAdmin() {
     }
 
     const syncWarning = `
-      <div class="card mb-2" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:${isCloudEnabled() ? '#ecfdf5' : '#fffbeb'};border-color:${isCloudEnabled() ? '#a7f3d0' : '#fde68a'};color:${isCloudEnabled() ? '#065f46' : '#92400e'};font-size:13px;">
+      <div class="card mb-2" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;background:${isCloudEnabled() ? 'rgba(16,185,129,0.12)' : 'rgba(245,158,11,0.12)'};border-color:${isCloudEnabled() ? 'rgba(16,185,129,0.35)' : 'rgba(245,158,11,0.35)'};color:${isCloudEnabled() ? '#6ee7b7' : '#fde68a'};font-size:13px;">
         <div>
           ${isCloudEnabled()
             ? '<strong>Canlı Bulut Aktif:</strong> Tüm değişiklikler anında tüm cihazlarda eşitlenir.'
@@ -2031,7 +2031,7 @@ function renderAdmin() {
               <div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                   <strong style="font-size:16px;">${escapeHtml(b.name)}</strong>
-                  <span class="status-badge" style="background:${b.active !== false ? '#ecfdf5' : '#fef2f2'};color:${b.active !== false ? '#047857' : '#b91c1c'};">
+                  <span class="status-badge" style="background:${b.active !== false ? 'rgba(16,185,129,0.16)' : 'rgba(239,68,68,0.16)'};color:${b.active !== false ? '#34d399' : '#fca5a5'};">
                     ${b.active !== false ? 'Aktif' : 'Pasif'}
                   </span>
                 </div>

@@ -18,14 +18,14 @@ export function getBranding(business, sector) {
     bgImage: b.bgImage || '',
     musicUrl: b.musicUrl || '',
     musicTitle: b.musicTitle || '',
-    theme: b.theme || 'light', // light | dark | warm | custom | image
-    bgColor: b.bgColor || '#f4f4f5',
-    accentColor: b.accentColor || sector?.color || '#18181b'
+    theme: b.theme || 'dark', // dark (Obsidian Luxury) | light | warm | custom | image
+    bgColor: b.bgColor || '#06070c',
+    accentColor: b.accentColor || sector?.color || '#f97316'
   };
 }
 
 export function resetBodyBranding() {
-  document.body.classList.remove('theme-dark', 'theme-warm', 'has-bg-image');
+  document.body.classList.remove('theme-dark', 'theme-light', 'theme-warm', 'has-bg-image');
   document.body.style.backgroundColor = '';
   document.body.style.backgroundImage = '';
 }
@@ -37,18 +37,20 @@ export function applyBusinessBranding(business, sector) {
   const root = document.documentElement.style;
   root.setProperty('--brand', br.accentColor);
   root.setProperty('--brand-dark', br.accentColor);
-  root.setProperty('--brand-tint', sector?.bgTint || '#f4f4f5');
+  root.setProperty('--brand-tint', sector?.bgTint || 'rgba(249,115,22,0.14)');
 
-  if (br.theme === 'dark') {
-    document.body.classList.add('theme-dark');
+  if (br.theme === 'light') {
+    document.body.classList.add('theme-light');
   } else if (br.theme === 'warm') {
     document.body.classList.add('theme-warm');
   } else if (br.theme === 'custom' && br.bgColor) {
+    document.body.style.backgroundImage = 'none';
     document.body.style.backgroundColor = br.bgColor;
   } else if (br.theme === 'image' && br.bgImage) {
     document.body.classList.add('has-bg-image');
-    document.body.style.backgroundImage = `linear-gradient(rgba(9,9,11,0.35), rgba(9,9,11,0.35)), url("${br.bgImage}")`;
+    document.body.style.backgroundImage = `linear-gradient(rgba(6,7,12,0.58), rgba(6,7,12,0.72)), url("${br.bgImage}")`;
   }
+  // Varsayılan ('dark' veya boş): Obsidian Luxury Glass koyu tema zaten aktif!
 }
 
 /**
