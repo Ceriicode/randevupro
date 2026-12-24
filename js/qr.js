@@ -17,7 +17,9 @@ export function generateQrSvg(targetUrl, size = 220, fgColor = '#0f172a') {
 }
 
 export function openPrintablePoster(business, bookingUrl, sector) {
-  const qrSvg = generateQrSvg(bookingUrl, 250, '#0f172a');
+  const accent = business.branding?.accentColor || sector.color;
+  const logoUrl = business.branding?.logo || '';
+  const qrSvg = generateQrSvg(bookingUrl, 250, '#09090b');
   const win = window.open('', '_blank', 'width=720,height=960');
   if (!win) {
     alert('Tarayıcı açılır pencereyi engelledi. Lütfen izin verip tekrar deneyin.');
@@ -37,28 +39,28 @@ export function openPrintablePoster(business, bookingUrl, sector) {
       display: flex; flex-direction: column; justify-content: space-between;
       border: 2px solid #e2e8f0;
     }
-    .header { background: ${sector.color}; color: #fff; padding: 32px 24px 28px; }
-    .icon { font-size: 46px; margin-bottom: 8px; }
+    .header { background: #09090b; border-bottom: 5px solid ${accent}; color: #fff; padding: 32px 24px 28px; }
+    .logo-img { width: 72px; height: 72px; border-radius: 16px; object-fit: cover; border: 2px solid rgba(255,255,255,0.2); margin-bottom: 10px; }
     h1 { margin: 0; font-size: 28px; font-weight: 800; letter-spacing: -0.02em; }
-    .sub { margin: 8px 0 0; opacity: 0.92; font-size: 14px; }
+    .sub { margin: 8px 0 0; opacity: 0.85; font-size: 14px; }
     .body { padding: 28px 24px; }
-    .cta { font-size: 22px; font-weight: 800; color: #0f172a; margin: 0 0 8px; }
-    .desc { font-size: 14px; color: #475569; margin: 0 0 22px; line-height: 1.5; }
+    .cta { font-size: 22px; font-weight: 800; color: #09090b; margin: 0 0 8px; }
+    .desc { font-size: 14px; color: #52525b; margin: 0 0 22px; line-height: 1.5; }
     .qr-box {
-      display: inline-block; padding: 14px; border: 3px solid ${sector.color};
+      display: inline-block; padding: 14px; border: 3px solid ${accent};
       border-radius: 20px; background: #fff;
     }
     .qr-box svg { display: block; width: 240px; height: 240px; }
     .steps {
       display: flex; justify-content: center; gap: 16px; margin-top: 22px;
-      font-size: 13px; color: #334155; font-weight: 600;
+      font-size: 13px; color: #3f3f46; font-weight: 700;
     }
     .footer {
-      background: #f8fafc; padding: 16px 20px; border-top: 1px solid #e2e8f0;
-      font-size: 12px; color: #64748b;
+      background: #fafafa; padding: 16px 20px; border-top: 1px solid #e4e4e7;
+      font-size: 12px; color: #52525b;
     }
     .print-btn {
-      position: fixed; bottom: 20px; right: 20px; background: #0f172a; color: #fff;
+      position: fixed; bottom: 20px; right: 20px; background: #09090b; color: #fff;
       border: none; padding: 14px 22px; border-radius: 12px; font-size: 15px;
       font-weight: 700; cursor: pointer; box-shadow: 0 8px 24px rgba(0,0,0,0.2);
     }
@@ -72,7 +74,7 @@ export function openPrintablePoster(business, bookingUrl, sector) {
 <body>
   <div class="poster">
     <div class="header">
-      <div class="icon">${sector.icon}</div>
+      ${logoUrl ? `<img class="logo-img" src="${escapeHtml(logoUrl)}" alt="Logo" />` : ''}
       <h1>${escapeHtml(business.name)}</h1>
       <p class="sub">${escapeHtml(business.tagline || '')}</p>
     </div>
@@ -92,7 +94,7 @@ export function openPrintablePoster(business, bookingUrl, sector) {
       <div><strong>${escapeHtml(business.phone || '')}</strong> · ${escapeHtml(business.address || '')}</div>
     </div>
   </div>
-  <button class="print-btn" onclick="window.print()">🖨️ Yazdır / PDF Kaydet</button>
+  <button class="print-btn" onclick="window.print()">Yazdır / PDF Kaydet</button>
 </body>
 </html>`);
   win.document.close();

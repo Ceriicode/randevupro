@@ -1,5 +1,6 @@
 import { SECTORS } from './templates.js';
 import { icon, sectorIcon } from './icons.js';
+import { getBranding, applyBusinessBranding, resetBodyBranding, renderBrandingEditor } from './branding-ui.js';
 import {
   loadPublicBusinesses,
   loadBusySlots,
@@ -60,10 +61,12 @@ let state = {
   panelTab: 'appointments',
   panelFilter: 'today',
   panelSearch: '',
-  adminTab: 'businesses'
+  adminTab: 'businesses',
+  adminEditingBizId: null
 };
 
 function setTheme(color = '#18181b', colorDark = '#09090b', bgTint = '#f4f4f5') {
+  resetBodyBranding();
   const root = document.documentElement.style;
   root.setProperty('--brand', color);
   root.setProperty('--brand-dark', colorDark);
@@ -269,20 +272,23 @@ function renderHome() {
         <div class="grid-cards">
           ${filteredBiz.map(b => {
             const sec = SECTORS[b.sector] || SECTORS.berber;
+            const br = getBranding(b, sec);
             const previewServices = b.services.slice(0, 2);
             const restCount = Math.max(0, b.services.length - 2);
             return `
               <div class="card biz-card">
-                <div class="biz-card-banner" style="background:${sec.color};"></div>
+                ${br.banner
+                  ? `<div class="biz-card-cover" style="background-image:url('${escapeHtml(br.banner)}');border-bottom:3px solid ${br.accentColor};"></div>`
+                  : `<div class="biz-card-banner" style="background:${br.accentColor};"></div>`}
                 <div class="biz-card-inner">
                   <div>
                     <div style="display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:12px;">
                       <div style="display:flex;align-items:center;gap:12px;">
-                        <div class="biz-icon-box" style="background:${sec.bgTint};color:${sec.color};">
-                          ${sectorIcon(b.sector, 20)}
+                        <div class="biz-icon-box" style="background:${sec.bgTint};color:${br.accentColor};">
+                          ${br.logo ? `<img src="${escapeHtml(br.logo)}" alt="${escapeHtml(b.name)}" />` : sectorIcon(b.sector, 20)}
                         </div>
                         <div>
-                          <div style="font-size:11.5px;font-weight:700;color:${sec.color};">${escapeHtml(sec.name)}</div>
+                          <div style="font-size:11.5px;font-weight:700;color:${br.accentColor};">${escapeHtml(sec.name)}</div>
                           <h3 class="biz-title">${escapeHtml(b.name)}</h3>
                         </div>
                       </div>
@@ -460,7 +466,8 @@ async function renderBooking(slug, reloadBusy = true) {
   }
 
   const sector = SECTORS[business.sector] || SECTORS.berber;
-  setTheme(sector.color, sector.colorDark, sector.bgTint);
+  const br = getBranding(business, sector);
+  applyBusinessBranding(business, sector);
 
   if (business.active === false) {
     appEl.innerHTML = `
@@ -516,14 +523,14 @@ async function renderBooking(slug, reloadBusy = true) {
   }
 
   appEl.innerHTML = `
-    <div class="biz-hero">
+    <div class="biz-hero ${br.banner ? 'has-banner' : ''}" ${br.banner ? `style="background-image:url('${escapeHtml(br.banner)}');"` : ''}>
       <div class="biz-hero-inner">
         <div class="biz-hero-top">
           <a href="#/" class="hero-chip">${icon('arrowLeft', 14)} Tüm Demolar</a>
           <a href="#/panel/${encodeURIComponent(business.slug)}" class="hero-chip">${icon('store', 14)} Esnaf Paneli</a>
         </div>
         <div class="biz-profile-row">
-          <div class="biz-avatar">${sectorIcon(business.sector, 24)}</div>
+          <div class="biz-avatar">${br.logo ? `<img src="${escapeHtml(br.logo)}" alt="Logo" />` : sectorIcon(business.sector, 24)}</div>
           <div>
             <h1>${escapeHtml(business.name)}</h1>
             <p>${escapeHtml(business.tagline || '')}</p>
@@ -753,12 +760,13 @@ async function renderBooking(slug, reloadBusy = true) {
 }
 
 function renderBookingSuccess(business, sector, apt) {
+  const br = getBranding(business, sector);
   const wpUrl = buildCustomerBookingWhatsApp(business, apt);
   appEl.innerHTML = `
-    <div class="biz-hero">
+    <div class="biz-hero ${br.banner ? 'has-banner' : ''}" ${br.banner ? `style="background-image:url('${escapeHtml(br.banner)}');"` : ''}>
       <div class="biz-hero-inner">
         <div class="biz-profile-row">
-          <div class="biz-avatar">${sectorIcon(business.sector, 24)}</div>
+          <div class="biz-avatar">${br.logo ? `<img src="${escapeHtml(br.logo)}" alt="Logo" />` : sectorIcon(business.sector, 24)}</div>
           <div>
             <h1>${escapeHtml(business.name)}</h1>
             <p>${escapeHtml(business.address || '')}</p>
@@ -816,7 +824,8 @@ async function renderPanel(slug) {
   }
 
   const sector = SECTORS[business.sector] || SECTORS.berber;
-  setTheme(sector.color, sector.colorDark, sector.bgTint);
+  const br = getBranding(business, sector);
+  setTheme(br.accentColor, br.accentColor, sector.bgTint);
 
   const activePin = state.panelPins.get(business.id);
   if (!activePin) {
@@ -1188,6 +1197,12 @@ function renderPanelSettings(container, business, sector, activePin) {
 
   container.innerHTML = `
     <div class="card">
+      <h3 style="margin:0 0 6px;font-size:16px;font-weight:800;">Marka, Logo, Banner & Müşteri Sayfası Arka Planı</h3>
+      <p class="muted small mb-2">Müşteri randevu ekranının logosunu, kapak fotoğrafını, arka plan temasını (Açık / Koyu Gece / Sıcak Krem / Özel Renk / Fotoğraf) ve vurgu rengini buradan değiştirin.</p>
+      <div id="panel-branding-editor"></div>
+    </div>
+
+    <div class="card">
       <h3 style="margin:0 0 10px;font-size:16px;font-weight:800;">QR Kod & Dükkan Camı Posteri (Çevrimdışı Vektörel)</h3>
       <div class="qr-preview">
         <div style="background:#fff;padding:12px;border-radius:12px;border:1px solid var(--border);">${qrSvg}</div>
@@ -1309,6 +1324,21 @@ function renderPanelSettings(container, business, sector, activePin) {
       </form>
     </div>
   `;
+
+  renderBrandingEditor(document.getElementById('panel-branding-editor'), getBranding(business, sector), {
+    saveLabel: 'Görünüm ve Markayı Kaydet',
+    onSave: async (newBranding) => {
+      business.branding = newBranding;
+      try {
+        await saveBusinessSecure(activePin, business);
+        await refreshBusinesses();
+        showToast('Görünüm ve arka plan kaydedildi!');
+        renderPanel(business.slug);
+      } catch (err) {
+        showToast(err.message || 'Kaydedilemedi', 'error');
+      }
+    }
+  });
 
   container.querySelectorAll('.closed-day-cb').forEach(cb => {
     cb.addEventListener('change', () => {
@@ -1460,16 +1490,57 @@ function renderAdmin() {
   const content = document.getElementById('admin-content');
 
   if (state.adminTab === 'businesses') {
+    const editingBiz = state.adminEditingBizId
+      ? state.businesses.find(x => x.id === state.adminEditingBizId)
+      : null;
+
+    if (editingBiz) {
+      const sec = SECTORS[editingBiz.sector] || SECTORS.berber;
+      content.innerHTML = `
+        <div class="card">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+            <div>
+              <h3 style="margin:0;font-size:17px;font-weight:800;">${escapeHtml(editingBiz.name)} — Görünüm, Logo & Arka Plan</h3>
+              <p class="muted small" style="margin:3px 0 0;">Değişiklikler kaydedildiğinde müşteri sayfasına ve QR posterine anında yansır.</p>
+            </div>
+            <button type="button" id="btn-close-brand-edit" class="btn btn-secondary btn-sm">${icon('arrowLeft', 14)} Dükkanlara Dön</button>
+          </div>
+          <div id="admin-branding-editor"></div>
+        </div>
+      `;
+      document.getElementById('btn-close-brand-edit').addEventListener('click', () => {
+        state.adminEditingBizId = null;
+        renderAdmin();
+      });
+      renderBrandingEditor(document.getElementById('admin-branding-editor'), getBranding(editingBiz, sec), {
+        saveLabel: 'Görünümü Kaydet ve Yayına Al',
+        onSave: async (newBranding) => {
+          editingBiz.branding = newBranding;
+          try {
+            await saveBusinessSecure(state.adminPinSession, editingBiz);
+            await refreshBusinesses();
+            showToast(`${editingBiz.name} görünümü güncellendi!`);
+            state.adminEditingBizId = null;
+            renderAdmin();
+          } catch (err) {
+            showToast(err.message || 'Kaydedilemedi', 'error');
+          }
+        }
+      });
+      return;
+    }
+
     content.innerHTML = state.businesses.map(b => {
       const sec = SECTORS[b.sector] || SECTORS.berber;
+      const br = getBranding(b, sec);
       const bUrl = getBookingUrl(b.slug);
       const pUrl = getPanelUrl(b.slug);
       return `
         <div class="card">
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;flex-wrap:wrap;">
             <div style="display:flex;align-items:flex-start;gap:12px;">
-              <div class="biz-icon-box" style="background:${sec.bgTint};color:${sec.color};">
-                ${sectorIcon(b.sector, 20)}
+              <div class="biz-icon-box" style="background:${sec.bgTint};color:${br.accentColor};">
+                ${br.logo ? `<img src="${escapeHtml(br.logo)}" alt="Logo" />` : sectorIcon(b.sector, 20)}
               </div>
               <div>
                 <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -1483,6 +1554,7 @@ function renderAdmin() {
             </div>
             <div style="display:flex;flex-wrap:wrap;gap:6px;">
               <a href="#/b/${encodeURIComponent(b.slug)}" class="btn btn-dark btn-sm">Müşteri Sayfası</a>
+              <button class="btn btn-secondary btn-sm" data-edit-brand="${b.id}">${icon('sparkles', 13)} Görünüm & Logo</button>
               <a href="#/panel/${encodeURIComponent(b.slug)}" class="btn btn-secondary btn-sm">Esnaf Paneli</a>
               <button class="btn btn-secondary btn-sm" data-copy="${escapeHtml(bUrl)}">${icon('copy', 13)} Müşteri Linki</button>
               <button class="btn btn-secondary btn-sm" data-copy="${escapeHtml(pUrl)}">${icon('copy', 13)} Panel Linki</button>
@@ -1494,6 +1566,13 @@ function renderAdmin() {
         </div>
       `;
     }).join('');
+
+    content.querySelectorAll('[data-edit-brand]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.adminEditingBizId = btn.dataset.editBrand;
+        renderAdmin();
+      });
+    });
 
     content.querySelectorAll('[data-copy]').forEach(btn => {
       btn.addEventListener('click', () => copyText(btn.dataset.copy, 'Link kopyalandı!'));
@@ -1571,10 +1650,22 @@ function renderAdmin() {
             <label>Adres (Silivri)</label>
             <input id="cb-address" class="input" placeholder="Örn: Silivri Sanayi Sitesi C Blok No:8, Silivri" />
           </div>
+
+          <div style="border-top:1px solid var(--border);padding-top:16px;margin:16px 0;">
+            <h4 style="margin:0 0 6px;font-size:14.5px;font-weight:800;">Görünüm, Logo, Banner & Müşteri Sayfası Arka Planı (Opsiyonel)</h4>
+            <p class="muted small mb-2">Dükkanın logosunu, tabelasını ve müşteri sayfasının arka plan temasını hemen ekleyebilirsin.</p>
+            <div id="create-branding-editor"></div>
+          </div>
+
           <button type="submit" class="btn btn-dark btn-lg">${icon('zap', 16)} Dükkanı Oluştur ve Linki Hazırla</button>
         </form>
       </div>
     `;
+
+    const getCreateBranding = renderBrandingEditor(
+      document.getElementById('create-branding-editor'),
+      { logo: '', banner: '', bgImage: '', theme: 'light', bgColor: '#f4f4f5', accentColor: SECTORS.sanayi.color }
+    );
 
     document.getElementById('create-biz-form').addEventListener('submit', async e => {
       e.preventDefault();
@@ -1591,6 +1682,7 @@ function renderAdmin() {
         slug,
         name,
         sector: sectorKey,
+        branding: getCreateBranding(),
         tagline: document.getElementById('cb-tagline').value.trim() || sec.name,
         phone: document.getElementById('cb-phone').value.trim(),
         address: document.getElementById('cb-address').value.trim() || 'Silivri / İstanbul',

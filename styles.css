@@ -1214,3 +1214,249 @@ button, input, select, textarea { font-family: inherit; }
 .mb-1 { margin-bottom: 8px; }
 .mb-2 { margin-bottom: 14px; }
 .empty-state { text-align: center; padding: 36px 16px; color: var(--muted); font-size: 14px; }
+
+/* ============================================================
+   MARKA GÖRSELLERİ (LOGO, BANNER) & MÜŞTERİ SAYFASI TEMALARI
+   ============================================================ */
+.biz-hero.has-banner {
+  background-size: cover;
+  background-position: center;
+  position: relative;
+}
+
+.biz-hero.has-banner::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(9, 9, 11, 0.58) 0%, rgba(9, 9, 11, 0.86) 100%);
+}
+
+.biz-hero.has-banner .biz-hero-inner {
+  position: relative;
+  z-index: 1;
+}
+
+.biz-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 14px;
+  display: block;
+}
+
+.biz-card-cover {
+  height: 112px;
+  width: 100%;
+  background-size: cover;
+  background-position: center;
+  position: relative;
+}
+
+.biz-card-cover::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, transparent 40%, rgba(9, 9, 11, 0.45) 100%);
+}
+
+.biz-icon-box img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 11px;
+  display: block;
+}
+
+/* Sıcak Krem / Bej Tema (Güzellik, Pilates, Klinik) */
+body.theme-warm {
+  --bg: #f6f1ea;
+  --surface: #fffdf9;
+  --border: #e7dfd3;
+  background: var(--bg);
+}
+
+/* Koyu Premium / Gece Tema (Oto Detailing, Sanayi, Berber, Lüks) */
+body.theme-dark {
+  --bg: #09090b;
+  --surface: #141417;
+  --text: #fafafa;
+  --muted: #a1a1aa;
+  --border: #27272a;
+  background: var(--bg);
+  color: var(--text);
+}
+
+body.theme-dark .card,
+body.theme-dark .service-item,
+body.theme-dark .choice-chip,
+body.theme-dark .date-btn,
+body.theme-dark .time-btn,
+body.theme-dark .input,
+body.theme-dark .select,
+body.theme-dark .textarea,
+body.theme-dark .summary-table {
+  background: #141417;
+  border-color: #27272a;
+  color: #fafafa;
+}
+
+body.theme-dark .service-name,
+body.theme-dark .service-price,
+body.theme-dark .form-group label,
+body.theme-dark .summary-row span:last-child {
+  color: #fafafa;
+}
+
+body.theme-dark .service-item.selected {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: var(--brand);
+}
+
+body.theme-dark .check-circle {
+  background: #18181b;
+  border-color: #3f3f46;
+}
+
+body.theme-dark .choice-chip.selected,
+body.theme-dark .date-btn.selected {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+
+body.theme-dark .time-btn:disabled,
+body.theme-dark .date-btn:disabled {
+  background: #1c1c20;
+  color: #52525b;
+}
+
+body.theme-dark .step-num {
+  background: var(--brand);
+}
+
+body.theme-dark .sticky-bar {
+  background: #18181b;
+  border: 1px solid #3f3f46;
+}
+
+body.theme-dark .summary-row {
+  border-bottom-color: #27272a;
+}
+
+body.theme-dark .btn-secondary {
+  background: #1c1c20;
+  color: #fafafa;
+  border-color: #3f3f46;
+}
+
+/* Arka Plan Görselli Müşteri Sayfası */
+body.has-bg-image {
+  background-size: cover;
+  background-position: center;
+  background-attachment: fixed;
+}
+
+body.has-bg-image .card {
+  background: rgba(255, 255, 255, 0.93);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+body.theme-dark.has-bg-image .card {
+  background: rgba(20, 20, 23, 0.90);
+}
+
+/* Medya Yükleme & Tema Seçici UI */
+.media-upload-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.media-upload-box {
+  border: 1px dashed var(--zinc-300);
+  border-radius: 12px;
+  padding: 12px;
+  background: var(--zinc-50);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.media-preview {
+  width: 100%;
+  height: 92px;
+  border-radius: 9px;
+  background: #fff;
+  border: 1px solid var(--border);
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  color: var(--zinc-400);
+  font-size: 12px;
+}
+
+.media-preview img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.media-preview.logo-prev img {
+  width: 68px;
+  height: 68px;
+  border-radius: 12px;
+  object-fit: cover;
+}
+
+.color-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.swatch-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  border: 2px solid transparent;
+  cursor: pointer;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.12) inset;
+}
+
+.swatch-btn.active {
+  border-color: var(--zinc-950);
+  transform: scale(1.1);
+}
+
+.theme-option-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+  gap: 8px;
+}
+
+.theme-opt {
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 8px;
+  text-align: center;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 700;
+  background: #fff;
+  color: var(--zinc-800);
+}
+
+.theme-opt.active {
+  border-color: var(--zinc-950);
+  box-shadow: 0 0 0 1px var(--zinc-950);
+}
+
+.theme-swatch-bar {
+  height: 22px;
+  border-radius: 6px;
+  margin-bottom: 6px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
