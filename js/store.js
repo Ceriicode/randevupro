@@ -227,6 +227,54 @@ export async function updateAppointmentStatus(businessId, pin, appointmentId, st
   return apt;
 }
 
+export async function rescheduleAppointment(business, pin, apt, newDate, newTime, newStaff, reason = '') {
+  const buffer = Number(business.workHours?.bufferMinutes) || 0;
+  const { startsAt, endsAt } = buildSlotTimestamps(newDate, newTime, apt.totalDuration || 30, buffer);
+  const updatedApt = {
+    ...apt,
+    date: newDate,
+    time: newTime,
+    staff: newStaff || apt.staff || 'Fark Etmez',
+    note: reason ? (apt.note ? `${apt.note} | Değişiklik: ${reason}` : `Değişiklik: ${reason}`) : apt.note
+  };
+
+  if (isCloudEnabled()) {
+    setSyncStatus('syncing', 'Güncelleniyor...');
+    try {
+      const res = await sbRpc('panel_reschedule_appointment', {
+        p_business_id: business.id,
+        p_pin: pin,
+        p_appointment_id: apt.id,
+        p_date: updatedApt.date,
+        p_time: updatedApt.time,
+        p_staff: updatedApt.staff,
+        p_starts_at: startsAt,
+        p_ends_at: endsAt,
+        p_data: updatedApt
+      });
+      setSyncStatus('synced', 'Kaydedildi ve eşitlendi');
+      return res || updatedApt;
+    } catch (e) {
+      setSyncStatus('error', 'Eşitleme hatası');
+      if (e.code === '23P01') {
+        const conflict = new Error('Yeni seçilen saatte başka bir randevu var. Lütfen başka saat seçin.');
+        conflict.code = 'DOUBLE_BOOKING';
+        throw conflict;
+      }
+      throw e;
+    }
+  }
+
+  const data = readLocal();
+  const idx = data.appointments.findIndex(a => a.id === apt.id && a.businessId === business.id);
+  if (idx >= 0) {
+    data.appointments[idx] = updatedApt;
+    writeLocal(data);
+  }
+  setSyncStatus('local', 'Cihaza kaydedildi');
+  return updatedApt;
+}
+
 export async function saveBusinessSecure(pin, business) {
   if (isCloudEnabled()) {
     setSyncStatus('syncing', 'Kaydediliyor...');

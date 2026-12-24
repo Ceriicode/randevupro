@@ -184,6 +184,48 @@ begin
 end;
 $$;
 
+-- E2) Esnaf Paneli: PIN doğrulayarak randevunun tarih, saat ve personelini günceller (Çifte randevu korumalı)
+create or replace function public.panel_reschedule_appointment(
+  p_business_id text,
+  p_pin text,
+  p_appointment_id text,
+  p_date text,
+  p_time text,
+  p_staff text,
+  p_starts_at timestamptz,
+  p_ends_at timestamptz,
+  p_data jsonb
+)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_biz_pin text;
+  v_admin_pin text;
+  v_updated jsonb;
+begin
+  select pin into v_biz_pin from public.businesses where id = p_business_id;
+  select value into v_admin_pin from public.app_secrets where key = 'admin_pin';
+  if v_biz_pin is null or (p_pin <> v_biz_pin and p_pin <> v_admin_pin) then
+    raise exception 'Hatalı PIN kodu';
+  end if;
+
+  update public.appointments
+  set date = p_date,
+      time = p_time,
+      staff = coalesce(p_staff, staff),
+      starts_at = p_starts_at,
+      ends_at = p_ends_at,
+      data = p_data
+  where id = p_appointment_id and business_id = p_business_id
+  returning data into v_updated;
+
+  return v_updated;
+end;
+$$;
+
 -- F) Admin / Esnaf: PIN doğrulayarak işletme ekleme veya güncelleme
 create or replace function public.upsert_business_secure(p_pin text, p_business jsonb)
 returns jsonb
@@ -253,5 +295,6 @@ grant execute on function public.get_busy_slots(text, text) to anon, authenticat
 grant execute on function public.create_booking(text, text, text, text, text, text, timestamptz, timestamptz, jsonb) to anon, authenticated;
 grant execute on function public.panel_get_appointments(text, text) to anon, authenticated;
 grant execute on function public.panel_update_status(text, text, text, text) to anon, authenticated;
+grant execute on function public.panel_reschedule_appointment(text, text, text, text, text, text, timestamptz, timestamptz, jsonb) to anon, authenticated;
 grant execute on function public.upsert_business_secure(text, jsonb) to anon, authenticated;
 grant execute on function public.delete_business_secure(text, text) to anon, authenticated;

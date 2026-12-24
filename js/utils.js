@@ -374,6 +374,42 @@ export function buildConfirmedWhatsApp(business, apt) {
   return buildWhatsAppUrl(apt.customerPhone, msg);
 }
 
+export function buildStatusWhatsApp(business, apt, newStatus) {
+  const serviceNames = (apt.services || []).map(s => s.name).join(', ');
+  const plateLine = apt.extra?.plate ? `\n🚗 Plaka: ${apt.extra.plate}` : '';
+  const codeLine = apt.bookingCode ? `\n🔖 Kod: ${apt.bookingCode}` : '';
+
+  if (newStatus === 'confirmed') {
+    return buildConfirmedWhatsApp(business, apt);
+  }
+  if (newStatus === 'in_progress') {
+    const msg = `Merhaba ${apt.customerName}, ${business.name} olarak işleminiz BAŞLADI / İŞLEME ALINDI 🔧${codeLine}${plateLine}\n🛠️ İşlem: ${serviceNames}\nTamamlandığında size tekrar bilgi vereceğiz.`;
+    return buildWhatsAppUrl(apt.customerPhone, msg);
+  }
+  if (newStatus === 'completed') {
+    const msg = `Merhaba ${apt.customerName}, ${business.name} olarak işleminiz TAMAMLANDI ✅${codeLine}${plateLine}\n🛠️ İşlem: ${serviceNames}\nBizi tercih ettiğiniz için teşekkür ederiz!`;
+    return buildWhatsAppUrl(apt.customerPhone, msg);
+  }
+  if (newStatus === 'cancelled') {
+    const msg = `Merhaba ${apt.customerName}, ${business.name} randevunuz (${formatTurkishDate(apt.date)} · ${apt.time}) İPTAL EDİLDİ ❌${codeLine}\nYeni bir saat planlamak isterseniz bize yanıt verebilir veya online linkimizden yeni randevu alabilirsiniz.`;
+    return buildWhatsAppUrl(apt.customerPhone, msg);
+  }
+  if (newStatus === 'no_show') {
+    const msg = `Merhaba ${apt.customerName}, ${business.name} olarak ${formatTurkishDate(apt.date)} saat ${apt.time} randevunuza gelemediğinizi gördük.${codeLine}\nYeni bir tarih/saat belirlemek isterseniz bu mesaja yanıt verebilirsiniz.`;
+    return buildWhatsAppUrl(apt.customerPhone, msg);
+  }
+  return buildReminderWhatsApp(business, apt);
+}
+
+export function buildRescheduleWhatsApp(business, apt, oldDate, oldTime, reason = '') {
+  const serviceNames = (apt.services || []).map(s => s.name).join(', ');
+  const plateLine = apt.extra?.plate ? `\n🚗 Plaka: ${apt.extra.plate}` : '';
+  const codeLine = apt.bookingCode ? `\n🔖 Kod: ${apt.bookingCode}` : '';
+  const reasonLine = reason ? `\n📝 Not: ${reason}` : '';
+  const msg = `Merhaba ${apt.customerName}, ${business.name} randevunuzun tarih/saati GÜNCELLENDİ 📅${codeLine}\n• Eski: ${formatTurkishDate(oldDate)} · ${oldTime}\n• Yeni: ${formatTurkishDate(apt.date)} · ${apt.time}${apt.staff ? `\n👤 İlgili: ${apt.staff}` : ''}\n🛠️ İşlem: ${serviceNames}${plateLine}${reasonLine}\n📍 Adres: ${business.address || '-'}\nUygun değilse bu mesaja yanıt verebilirsiniz.`;
+  return buildWhatsAppUrl(apt.customerPhone, msg);
+}
+
 export function openWhatsAppSafe(url) {
   try {
     const win = window.open(url, '_blank', 'noopener,noreferrer');

@@ -9,6 +9,7 @@ import {
   loadAllLocalAppointments,
   createBooking,
   updateAppointmentStatus,
+  rescheduleAppointment,
   saveBusinessSecure,
   deleteBusinessSecure,
   restoreTwoSampleBusinesses,
@@ -38,6 +39,8 @@ import {
   buildCustomerBookingWhatsApp,
   buildReminderWhatsApp,
   buildConfirmedWhatsApp,
+  buildStatusWhatsApp,
+  buildRescheduleWhatsApp,
   buildWhatsAppUrl,
   openWhatsAppSafe,
   bindNameAndPhoneInputs,
@@ -76,6 +79,7 @@ let state = {
   panelTab: 'appointments',
   panelFilter: 'today',
   panelSearch: '',
+  rescheduleAptId: null,
   adminTab: 'businesses',
   adminEditingBizId: null
 };
@@ -1267,14 +1271,47 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
           ${a.note ? `<div class="small" style="background:#fffbeb;border:1px solid #fde68a;padding:8px 11px;border-radius:8px;margin-top:8px;"><strong>Not:</strong> ${escapeHtml(a.note)}</div>` : ''}
 
           <div class="apt-actions">
-            ${a.status === 'pending' ? `<button class="btn btn-dark btn-sm" data-status="${a.id}:confirmed">${icon('check', 14)} Onayla</button>` : ''}
-            ${(a.status === 'pending' || a.status === 'confirmed') ? `<button class="btn btn-secondary btn-sm" data-status="${a.id}:in_progress">${icon('wrench', 14)} İşleme Al</button>` : ''}
-            ${a.status !== 'completed' && a.status !== 'cancelled' ? `<button class="btn btn-secondary btn-sm" data-status="${a.id}:completed">${icon('checkCircle', 14)} Tamamlandı</button>` : ''}
+            ${a.status === 'pending' ? `<button class="btn btn-dark btn-sm" data-status="${a.id}:confirmed">${icon('check', 14)} Onayla (WP)</button>` : ''}
+            ${(a.status === 'pending' || a.status === 'confirmed') ? `<button class="btn btn-secondary btn-sm" data-status="${a.id}:in_progress">${icon('wrench', 14)} İşleme Al (WP)</button>` : ''}
+            ${a.status !== 'completed' && a.status !== 'cancelled' ? `<button class="btn btn-secondary btn-sm" data-status="${a.id}:completed">${icon('checkCircle', 14)} Tamamlandı (WP)</button>` : ''}
+            ${a.status !== 'completed' && a.status !== 'cancelled' ? `<button class="btn btn-secondary btn-sm" data-open-reschedule="${a.id}">${icon('clock', 14)} Tarih/Saat Değiştir</button>` : ''}
             <a href="${reminderUrl}" target="_blank" class="btn btn-whatsapp btn-sm">${icon('message', 14)} Hatırlat</a>
             <a href="${readyUrl}" target="_blank" class="btn btn-outline btn-sm">${icon('zap', 14)} ${escapeHtml(getReadyActionLabel(business, sector))}</a>
-            ${a.status !== 'no_show' && a.status !== 'completed' && a.status !== 'cancelled' ? `<button class="btn btn-danger btn-sm" data-status="${a.id}:no_show">Gelmedi</button>` : ''}
-            ${a.status !== 'cancelled' ? `<button class="btn btn-danger btn-sm" data-status="${a.id}:cancelled">İptal</button>` : ''}
+            ${a.status !== 'no_show' && a.status !== 'completed' && a.status !== 'cancelled' ? `<button class="btn btn-danger btn-sm" data-status="${a.id}:no_show">Gelmedi (WP)</button>` : ''}
+            ${a.status !== 'cancelled' ? `<button class="btn btn-danger btn-sm" data-status="${a.id}:cancelled">İptal Et (WP)</button>` : ''}
           </div>
+
+          ${state.rescheduleAptId === a.id ? `
+            <form class="reschedule-form" data-reschedule-id="${a.id}" style="margin-top:12px;padding:12px;border-radius:10px;background:var(--zinc-50);border:1px solid var(--border);">
+              <div class="small" style="font-weight:800;margin-bottom:8px;">Randevu Tarih / Saat Değiştir ve Müşteriye WhatsApp'tan Bildir</div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label>Yeni Tarih *</label>
+                  <input name="newDate" class="input" type="date" required value="${escapeHtml(a.date)}" />
+                </div>
+                <div class="form-group">
+                  <label>Yeni Saat *</label>
+                  <input name="newTime" class="input" type="time" required value="${escapeHtml(a.time)}" />
+                </div>
+              </div>
+              <div class="form-row">
+                <div class="form-group">
+                  <label>Personel / İlgili</label>
+                  <select name="newStaff" class="select">
+                    ${(business.staff?.length ? business.staff : ['Fark Etmez']).map(st => `<option value="${escapeHtml(st)}" ${st === a.staff ? 'selected' : ''}>${escapeHtml(st)}</option>`).join('')}
+                  </select>
+                </div>
+                <div class="form-group">
+                  <label>Değişiklik Notu (Opsiyonel)</label>
+                  <input name="reason" class="input" placeholder="Örn: Yoğunluk nedeniyle 1 saat ertelendi" />
+                </div>
+              </div>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <button type="submit" class="btn btn-whatsapp btn-sm">${icon('message', 14)} Kaydet & WhatsApp'tan Bildir</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-close-reschedule>Vazgeç</button>
+              </div>
+            </form>
+          ` : ''}
         </div>
       `;
     }).join('')}
@@ -1287,18 +1324,57 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
     });
   });
 
+  container.querySelectorAll('[data-open-reschedule]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const id = btn.dataset.openReschedule;
+      state.rescheduleAptId = state.rescheduleAptId === id ? null : id;
+      renderPanel(business.slug);
+    });
+  });
+
+  container.querySelectorAll('[data-close-reschedule]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.rescheduleAptId = null;
+      renderPanel(business.slug);
+    });
+  });
+
+  container.querySelectorAll('.reschedule-form').forEach(form => {
+    form.addEventListener('submit', async e => {
+      e.preventDefault();
+      const id = form.dataset.rescheduleId;
+      const targetApt = bizApts.find(x => x.id === id);
+      if (!targetApt) return;
+      const oldDate = targetApt.date;
+      const oldTime = targetApt.time;
+      const newDate = form.elements.newDate.value;
+      const newTime = form.elements.newTime.value;
+      const newStaff = form.elements.newStaff.value;
+      const reason = form.elements.reason.value.trim();
+
+      try {
+        const updated = await rescheduleAppointment(business, activePin, targetApt, newDate, newTime, newStaff, reason);
+        state.rescheduleAptId = null;
+        openWhatsAppSafe(buildRescheduleWhatsApp(business, updated, oldDate, oldTime, reason));
+        showToast('Tarih/saat güncellendi — müşteriye WhatsApp açılıyor!');
+        renderPanel(business.slug);
+      } catch (err) {
+        showToast(err.message || 'Güncellenemedi', 'error');
+      }
+    });
+  });
+
   container.querySelectorAll('[data-status]').forEach(btn => {
     btn.addEventListener('click', async () => {
       const [id, newStatus] = btn.dataset.status.split(':');
       const targetApt = bizApts.find(x => x.id === id);
+      if (newStatus === 'cancelled' && !confirm('Bu randevuyu iptal edip müşteriye WhatsApp bildirimi açmak istiyor musun?')) return;
       try {
         await updateAppointmentStatus(business.id, activePin, id, newStatus);
-        if (newStatus === 'confirmed' && targetApt) {
-          openWhatsAppSafe(buildConfirmedWhatsApp(business, targetApt));
-          showToast('Randevu onaylandı — müşteriye WhatsApp açılıyor!');
-        } else {
-          showToast(`Durum güncellendi: ${STATUS_META[newStatus].label}`);
+        if (targetApt) {
+          openWhatsAppSafe(buildStatusWhatsApp(business, targetApt, newStatus));
         }
+        showToast(`${STATUS_META[newStatus].label} — müşteriye WhatsApp açılıyor!`);
         renderPanel(business.slug);
       } catch (err) {
         showToast(err.message || 'Güncellenemedi', 'error');
