@@ -309,6 +309,17 @@ export function downloadICS(business, apt) {
   URL.revokeObjectURL(url);
 }
 
+export function setSyncStatus(state, message) {
+  const pill = document.getElementById('sync-status-badge');
+  const textEl = document.getElementById('sync-status-text');
+  if (!pill || !textEl) return;
+  pill.classList.remove('syncing', 'synced', 'local', 'error');
+  if (state) pill.classList.add(state);
+  const now = new Date();
+  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  textEl.textContent = state === 'synced' || state === 'local' ? `${message} · ${hhmm}` : message;
+}
+
 export function showToast(message, type = 'success') {
   let container = document.getElementById('toast-container');
   if (!container) {

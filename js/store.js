@@ -1,6 +1,6 @@
 // Veri Katmanı v2: Yerel Demo Modu + Güvenli Supabase RPC Modu (KVKK + Çifte Randevu Korumalı)
 import { createSeedData } from './templates.js';
-import { buildSlotTimestamps, timeToMins } from './utils.js';
+import { buildSlotTimestamps, timeToMins, setSyncStatus } from './utils.js';
 
 const STORAGE_KEY = 'randevupro_data_v1';
 const CONFIG_KEY = 'randevupro_cloud_config_v1';
@@ -91,14 +91,18 @@ async function sbRpc(fnName, payload = {}) {
 
 export async function loadPublicBusinesses() {
   if (isCloudEnabled()) {
+    setSyncStatus('syncing', 'Eşitleniyor...');
     try {
       const rows = await sbRpc('get_public_businesses', {});
+      setSyncStatus('synced', 'Eşitlendi');
       return { businesses: Array.isArray(rows) ? rows : [], mode: 'cloud' };
     } catch (e) {
       console.warn('Supabase RPC okuma hatası, yerel moda dönülüyor:', e);
+      setSyncStatus('error', 'Eşitleme hatası');
     }
   }
   const local = readLocal();
+  setSyncStatus('local', 'Yerel mod');
   return { businesses: local.businesses, mode: 'local' };
 }
 
@@ -144,8 +148,9 @@ export async function createBooking(business, appointment) {
   const { startsAt, endsAt } = buildSlotTimestamps(appointment.date, appointment.time, appointment.totalDuration, buffer);
 
   if (isCloudEnabled()) {
+    setSyncStatus('syncing', 'Kaydediliyor...');
     try {
-      return await sbRpc('create_booking', {
+      const res = await sbRpc('create_booking', {
         p_id: appointment.id,
         p_booking_code: appointment.bookingCode,
         p_business_id: appointment.businessId,
@@ -156,7 +161,10 @@ export async function createBooking(business, appointment) {
         p_ends_at: endsAt,
         p_data: appointment
       });
+      setSyncStatus('synced', 'Kaydedildi ve eşitlendi');
+      return res;
     } catch (e) {
+      setSyncStatus('error', 'Kayıt hatası');
       if (e.code === '23P01') {
         const conflict = new Error('Bu saat az önce başka bir müşteri tarafından alındı. Lütfen başka bir saat seçin.');
         conflict.code = 'DOUBLE_BOOKING';
@@ -188,17 +196,26 @@ export async function createBooking(business, appointment) {
 
   data.appointments.push(appointment);
   writeLocal(data);
+  setSyncStatus('local', 'Cihaza kaydedildi');
   return appointment;
 }
 
 export async function updateAppointmentStatus(businessId, pin, appointmentId, status) {
   if (isCloudEnabled()) {
-    return await sbRpc('panel_update_status', {
-      p_business_id: businessId,
-      p_pin: pin,
-      p_appointment_id: appointmentId,
-      p_status: status
-    });
+    setSyncStatus('syncing', 'Eşitleniyor...');
+    try {
+      const res = await sbRpc('panel_update_status', {
+        p_business_id: businessId,
+        p_pin: pin,
+        p_appointment_id: appointmentId,
+        p_status: status
+      });
+      setSyncStatus('synced', 'Kaydedildi ve eşitlendi');
+      return res;
+    } catch (e) {
+      setSyncStatus('error', 'Eşitleme hatası');
+      throw e;
+    }
   }
   const data = readLocal();
   const apt = data.appointments.find(a => a.id === appointmentId && a.businessId === businessId);
@@ -206,30 +223,48 @@ export async function updateAppointmentStatus(businessId, pin, appointmentId, st
     apt.status = status;
     writeLocal(data);
   }
+  setSyncStatus('local', 'Cihaza kaydedildi');
   return apt;
 }
 
 export async function saveBusinessSecure(pin, business) {
   if (isCloudEnabled()) {
-    return await sbRpc('upsert_business_secure', { p_pin: pin, p_business: business });
+    setSyncStatus('syncing', 'Kaydediliyor...');
+    try {
+      const res = await sbRpc('upsert_business_secure', { p_pin: pin, p_business: business });
+      setSyncStatus('synced', 'Kaydedildi ve eşitlendi');
+      return res;
+    } catch (e) {
+      setSyncStatus('error', 'Eşitleme hatası');
+      throw e;
+    }
   }
   const data = readLocal();
   const idx = data.businesses.findIndex(b => b.id === business.id);
   if (idx >= 0) data.businesses[idx] = business;
   else data.businesses.push(business);
   writeLocal(data);
+  setSyncStatus('local', 'Cihaza kaydedildi');
   return business;
 }
 
 export async function deleteBusinessSecure(adminPin, businessId) {
   if (isCloudEnabled()) {
-    await sbRpc('delete_business_secure', { p_admin_pin: adminPin, p_business_id: businessId });
-    return;
+    setSyncStatus('syncing', 'Eşitleniyor...');
+    try {
+      await sbRpc('delete_business_secure', { p_admin_pin: adminPin, p_business_id: businessId });
+      setSyncStatus('synced', 'Kaydedildi ve eşitlendi');
+      return;
+    } catch (e) {
+      setSyncStatus('error', 'Eşitleme hatası');
+      throw e;
+    }
   }
   const data = readLocal();
   data.businesses = data.businesses.filter(b => b.id !== businessId);
   data.appointments = data.appointments.filter(a => a.businessId !== businessId);
   writeLocal(data);
+  setSyncStatus('local', 'Cihaza kaydedildi');
 }
 
 export async function resetDemoData(adminPin) {

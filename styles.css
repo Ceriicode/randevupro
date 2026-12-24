@@ -1461,29 +1461,56 @@ body.theme-dark.has-bg-image .card {
   border: 1px solid rgba(0, 0, 0, 0.08);
 }
 
-#app-version-badge {
+#app-status-dock {
   position: fixed;
   right: 12px;
   bottom: 10px;
   z-index: 60;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  pointer-events: none;
+  user-select: none;
+}
+
+#app-version-badge,
+.sync-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   font-size: 11px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.02em;
-  color: var(--zinc-500);
-  background: rgba(255, 255, 255, 0.85);
+  letter-spacing: 0.01em;
+  color: var(--zinc-600);
+  background: rgba(255, 255, 255, 0.90);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   border: 1px solid var(--border);
   padding: 3px 9px;
   border-radius: 999px;
   box-shadow: var(--shadow-xs);
-  pointer-events: none;
-  user-select: none;
+  transition: color 0.2s ease, border-color 0.2s ease;
 }
 
-body.theme-dark #app-version-badge {
-  background: rgba(24, 24, 27, 0.85);
-  color: var(--zinc-400);
+.sync-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: #a1a1aa;
+  flex-shrink: 0;
+}
+
+.sync-pill.syncing .sync-dot { background: #f59e0b; box-shadow: 0 0 0 3px rgba(245, 158, 11, 0.22); }
+.sync-pill.synced .sync-dot { background: #10b981; box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.22); }
+.sync-pill.synced { color: #047857; border-color: #a7f3d0; }
+.sync-pill.local .sync-dot { background: #3b82f6; }
+.sync-pill.error .sync-dot { background: #ef4444; }
+.sync-pill.error { color: #b91c1c; border-color: #fecaca; }
+
+body.theme-dark #app-version-badge,
+body.theme-dark .sync-pill {
+  background: rgba(24, 24, 27, 0.88);
+  color: var(--zinc-300);
   border-color: var(--zinc-800);
 }
