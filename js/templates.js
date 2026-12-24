@@ -154,7 +154,7 @@ export function createSeedData() {
       pin: '1234',
       active: true,
       showPrices: true,
-      workHours: { start: '08:30', end: '19:00', slotMinutes: 30, closedDays: [0] }, // 0 = Pazar
+      workHours: { start: '08:30', end: '19:00', breakStart: '12:30', breakEnd: '13:30', slotMinutes: 30, bufferMinutes: 10, closedDays: [0] }, // 0 = Pazar
       staff: [...SECTORS.sanayi.defaultStaff],
       services: SECTORS.sanayi.defaultServices.map(s => ({ ...s })),
       createdAt: new Date().toISOString()
@@ -171,7 +171,7 @@ export function createSeedData() {
       pin: '1234',
       active: true,
       showPrices: true,
-      workHours: { start: '09:00', end: '20:00', slotMinutes: 30, closedDays: [] },
+      workHours: { start: '09:00', end: '20:00', breakStart: '', breakEnd: '', slotMinutes: 30, bufferMinutes: 10, closedDays: [] },
       staff: [...SECTORS.otoyikama.defaultStaff],
       services: SECTORS.otoyikama.defaultServices.map(s => ({ ...s })),
       createdAt: new Date().toISOString()
@@ -188,7 +188,7 @@ export function createSeedData() {
       pin: '1234',
       active: true,
       showPrices: true,
-      workHours: { start: '09:00', end: '21:00', slotMinutes: 30, closedDays: [0] },
+      workHours: { start: '09:00', end: '21:00', breakStart: '', breakEnd: '', slotMinutes: 30, bufferMinutes: 5, closedDays: [0] },
       staff: [...SECTORS.berber.defaultStaff],
       services: SECTORS.berber.defaultServices.map(s => ({ ...s })),
       createdAt: new Date().toISOString()
@@ -205,7 +205,7 @@ export function createSeedData() {
       pin: '1234',
       active: true,
       showPrices: true,
-      workHours: { start: '09:30', end: '19:30', slotMinutes: 30, closedDays: [0] },
+      workHours: { start: '09:30', end: '19:30', breakStart: '13:00', breakEnd: '13:30', slotMinutes: 30, bufferMinutes: 10, closedDays: [0] },
       staff: [...SECTORS.guzellik.defaultStaff],
       services: SECTORS.guzellik.defaultServices.map(s => ({ ...s })),
       createdAt: new Date().toISOString()
@@ -222,7 +222,7 @@ export function createSeedData() {
       pin: '1234',
       active: true,
       showPrices: true,
-      workHours: { start: '09:00', end: '20:00', slotMinutes: 30, closedDays: [0] },
+      workHours: { start: '09:00', end: '20:00', breakStart: '12:30', breakEnd: '13:30', slotMinutes: 30, bufferMinutes: 10, closedDays: [0] },
       staff: [...SECTORS.saglik.defaultStaff],
       services: SECTORS.saglik.defaultServices.map(s => ({ ...s })),
       createdAt: new Date().toISOString()
@@ -235,6 +235,7 @@ export function createSeedData() {
   const appointments = [
     {
       id: 'apt-101',
+      bookingCode: 'RND-4812',
       businessId: 'biz-sanayi-1',
       customerName: 'Hakan Yılmaz',
       customerPhone: '0532 411 22 33',
@@ -254,6 +255,7 @@ export function createSeedData() {
     },
     {
       id: 'apt-102',
+      bookingCode: 'RND-5190',
       businessId: 'biz-sanayi-1',
       customerName: 'Serkan Demir',
       customerPhone: '0542 612 88 90',
@@ -272,6 +274,7 @@ export function createSeedData() {
     },
     {
       id: 'apt-103',
+      bookingCode: 'RND-6345',
       businessId: 'biz-sanayi-1',
       customerName: 'Oğuzhan Kaya',
       customerPhone: '0533 901 44 55',
@@ -290,6 +293,7 @@ export function createSeedData() {
     },
     {
       id: 'apt-201',
+      bookingCode: 'RND-2099',
       businessId: 'biz-yikama-1',
       customerName: 'Burak Aydın',
       customerPhone: '0535 777 12 34',
@@ -309,6 +313,7 @@ export function createSeedData() {
     },
     {
       id: 'apt-301',
+      bookingCode: 'RND-3045',
       businessId: 'biz-berber-1',
       customerName: 'Kaan Özkan',
       customerPhone: '0538 333 45 67',
@@ -327,6 +332,7 @@ export function createSeedData() {
     },
     {
       id: 'apt-401',
+      bookingCode: 'RND-4011',
       businessId: 'biz-guzellik-1',
       customerName: 'Melis Arslan',
       customerPhone: '0539 222 11 00',

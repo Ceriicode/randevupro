@@ -1,12 +1,23 @@
-// QR Kod Görseli & Yazdırılabilir Dükkan Camı Posteri
+// %100 Çevrimdışı Vektörel SVG QR Kod & Yazdırılabilir Dükkan Camı Posteri
+// Kütüphane: datalog/qrcode-generator (MIT License) — harici API'ye bağımlılık YOK!
 import { escapeHtml } from './utils.js';
 
-export function getQrImageUrl(targetUrl, size = 260) {
-  return `https://api.qrserver.com/v1/create-qr-code/?size=${size}x${size}&margin=10&data=${encodeURIComponent(targetUrl)}`;
+export function generateQrSvg(targetUrl, size = 220, fgColor = '#0f172a') {
+  if (typeof window !== 'undefined' && typeof window.QRCode === 'function') {
+    return window.QRCode({
+      msg: targetUrl,
+      dim: size,
+      pad: 2,
+      ecl: 'M',
+      pal: [fgColor, '#ffffff'],
+      str: true
+    });
+  }
+  return `<div style="width:${size}px;height:${size}px;display:grid;place-items:center;border:1px dashed #94a3b8;">QR yüklenemedi</div>`;
 }
 
 export function openPrintablePoster(business, bookingUrl, sector) {
-  const qrUrl = getQrImageUrl(bookingUrl, 360);
+  const qrSvg = generateQrSvg(bookingUrl, 250, '#0f172a');
   const win = window.open('', '_blank', 'width=720,height=960');
   if (!win) {
     alert('Tarayıcı açılır pencereyi engelledi. Lütfen izin verip tekrar deneyin.');
@@ -34,10 +45,10 @@ export function openPrintablePoster(business, bookingUrl, sector) {
     .cta { font-size: 22px; font-weight: 800; color: #0f172a; margin: 0 0 8px; }
     .desc { font-size: 14px; color: #475569; margin: 0 0 22px; line-height: 1.5; }
     .qr-box {
-      display: inline-block; padding: 16px; border: 3px solid ${sector.color};
+      display: inline-block; padding: 14px; border: 3px solid ${sector.color};
       border-radius: 20px; background: #fff;
     }
-    .qr-box img { display: block; width: 240px; height: 240px; }
+    .qr-box svg { display: block; width: 240px; height: 240px; }
     .steps {
       display: flex; justify-content: center; gap: 16px; margin-top: 22px;
       font-size: 13px; color: #334155; font-weight: 600;
@@ -68,9 +79,7 @@ export function openPrintablePoster(business, bookingUrl, sector) {
     <div class="body">
       <p class="cta">Sıra Beklemeden Online Randevu Alın</p>
       <p class="desc">Telefon kameranızı aşağıdaki QR koda okutun,<br/>yapılacak işlemi ve saatinizi 30 saniyede seçin.</p>
-      <div class="qr-box">
-        <img src="${qrUrl}" alt="QR Kod" />
-      </div>
+      <div class="qr-box">${qrSvg}</div>
       <div class="steps">
         <span>1. İşlem Seç</span>
         <span>•</span>

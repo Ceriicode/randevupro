@@ -1,11 +1,12 @@
-// Veri Katmanı: LocalStorage (anında ücretsiz) + Opsiyonel Supabase REST (gerçek çoklu cihaz bulut modu)
+// Veri Katmanı v2: Yerel Demo Modu + Güvenli Supabase RPC Modu (KVKK + Çifte Randevu Korumalı)
 import { createSeedData } from './templates.js';
+import { buildSlotTimestamps, timeToMins } from './utils.js';
 
 const STORAGE_KEY = 'randevupro_data_v1';
 const CONFIG_KEY = 'randevupro_cloud_config_v1';
 const ADMIN_PIN_KEY = 'randevupro_admin_pin_v1';
 
-// İstersen canlı yayında tüm cihazların ortak Supabase'e bağlanması için buraya sabit anahtarlarını yazabilirsin:
+// Canlı yayında tüm cihazların tek ortak ücretsiz Supabase projesine bağlanması için burayı doldurabilirsin:
 const DEFAULT_CLOUD_CONFIG = {
   supabaseUrl: '',
   supabaseAnonKey: ''
@@ -63,60 +64,154 @@ function writeLocal(data) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
 }
 
-async function sbFetch(path, options = {}) {
+async function sbRpc(fnName, payload = {}) {
   const { supabaseUrl, supabaseAnonKey } = getCloudConfig();
-  const res = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
-    ...options,
+  const res = await fetch(`${supabaseUrl}/rest/v1/rpc/${fnName}`, {
+    method: 'POST',
     headers: {
       apikey: supabaseAnonKey,
       Authorization: `Bearer ${supabaseAnonKey}`,
-      'Content-Type': 'application/json',
-      Prefer: 'return=representation',
-      ...(options.headers || {})
-    }
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify(payload)
   });
-  if (!res.ok) {
-    const errText = await res.text();
-    throw new Error(`Supabase hatası (${res.status}): ${errText}`);
-  }
   const text = await res.text();
-  return text ? JSON.parse(text) : null;
+  let parsed = null;
+  try { parsed = text ? JSON.parse(text) : null; } catch { parsed = text; }
+
+  if (!res.ok) {
+    const err = new Error(parsed?.message || `Sunucu hatası (${res.status})`);
+    err.code = parsed?.code || String(res.status);
+    throw err;
+  }
+  return parsed;
 }
 
 // --- PUBLIC API ---
 
-export async function loadAllData() {
+export async function loadPublicBusinesses() {
   if (isCloudEnabled()) {
     try {
-      const [bizRows, aptRows] = await Promise.all([
-        sbFetch('businesses?select=*&order=created_at.asc'),
-        sbFetch('appointments?select=*&order=date.asc,time.asc')
-      ]);
-      return {
-        businesses: (bizRows || []).map(r => r.data),
-        appointments: (aptRows || []).map(r => r.data),
-        mode: 'cloud'
-      };
+      const rows = await sbRpc('get_public_businesses', {});
+      return { businesses: Array.isArray(rows) ? rows : [], mode: 'cloud' };
     } catch (e) {
-      console.warn('Supabase okuma hatası, yerel moda dönülüyor:', e);
+      console.warn('Supabase RPC okuma hatası, yerel moda dönülüyor:', e);
     }
   }
   const local = readLocal();
-  return { ...local, mode: 'local' };
+  return { businesses: local.businesses, mode: 'local' };
 }
 
-export async function saveBusiness(business) {
+export async function loadBusySlots(businessId, isoDate) {
   if (isCloudEnabled()) {
-    await sbFetch('businesses?on_conflict=id', {
-      method: 'POST',
-      headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
-      body: JSON.stringify({
-        id: business.id,
-        slug: business.slug,
-        data: business
-      })
+    try {
+      const rows = await sbRpc('get_busy_slots', { p_business_id: businessId, p_date: isoDate });
+      return Array.isArray(rows) ? rows : [];
+    } catch (e) {
+      console.warn('Dolu slotlar alınamadı:', e);
+    }
+  }
+  const local = readLocal();
+  return local.appointments
+    .filter(a => a.businessId === businessId && a.date === isoDate && a.status !== 'cancelled')
+    .map(a => ({
+      start_time: a.time,
+      duration: Number(a.totalDuration) || 30,
+      staff: a.staff || 'Fark Etmez'
+    }));
+}
+
+export async function loadPanelAppointments(businessId, pin) {
+  if (isCloudEnabled()) {
+    const rows = await sbRpc('panel_get_appointments', { p_business_id: businessId, p_pin: pin });
+    return Array.isArray(rows) ? rows : [];
+  }
+  const local = readLocal();
+  const biz = local.businesses.find(b => b.id === businessId);
+  if (!biz || (pin !== (biz.pin || '1234') && pin !== getAdminPin())) {
+    throw new Error('Hatalı PIN kodu');
+  }
+  return local.appointments.filter(a => a.businessId === businessId);
+}
+
+export async function loadAllLocalAppointments() {
+  if (isCloudEnabled()) return [];
+  return readLocal().appointments;
+}
+
+export async function createBooking(business, appointment) {
+  const buffer = Number(business.workHours?.bufferMinutes) || 0;
+  const { startsAt, endsAt } = buildSlotTimestamps(appointment.date, appointment.time, appointment.totalDuration, buffer);
+
+  if (isCloudEnabled()) {
+    try {
+      return await sbRpc('create_booking', {
+        p_id: appointment.id,
+        p_booking_code: appointment.bookingCode,
+        p_business_id: appointment.businessId,
+        p_staff: appointment.staff || 'Fark Etmez',
+        p_date: appointment.date,
+        p_time: appointment.time,
+        p_starts_at: startsAt,
+        p_ends_at: endsAt,
+        p_data: appointment
+      });
+    } catch (e) {
+      if (e.code === '23P01') {
+        const conflict = new Error('Bu saat az önce başka bir müşteri tarafından alındı. Lütfen başka bir saat seçin.');
+        conflict.code = 'DOUBLE_BOOKING';
+        throw conflict;
+      }
+      throw e;
+    }
+  }
+
+  // Yerel modda da çifte randevu (double-booking) engeli
+  const data = readLocal();
+  const newStart = timeToMins(appointment.time);
+  const newEnd = newStart + (Number(appointment.totalDuration) || 30) + buffer;
+  const hasConflict = data.appointments.some(a => {
+    if (a.businessId !== appointment.businessId || a.date !== appointment.date || a.status === 'cancelled') return false;
+    if (appointment.staff && appointment.staff !== 'Fark Etmez' && a.staff !== appointment.staff && a.staff !== 'Fark Etmez') {
+      return false;
+    }
+    const aStart = timeToMins(a.time);
+    const aEnd = aStart + (Number(a.totalDuration) || 30) + buffer;
+    return newStart < aEnd && newEnd > aStart;
+  });
+
+  if (hasConflict && appointment.staff && appointment.staff !== 'Fark Etmez') {
+    const conflict = new Error('Seçilen saat ve usta dolu görünüyor. Lütfen başka bir saat seçin.');
+    conflict.code = 'DOUBLE_BOOKING';
+    throw conflict;
+  }
+
+  data.appointments.push(appointment);
+  writeLocal(data);
+  return appointment;
+}
+
+export async function updateAppointmentStatus(businessId, pin, appointmentId, status) {
+  if (isCloudEnabled()) {
+    return await sbRpc('panel_update_status', {
+      p_business_id: businessId,
+      p_pin: pin,
+      p_appointment_id: appointmentId,
+      p_status: status
     });
-    return business;
+  }
+  const data = readLocal();
+  const apt = data.appointments.find(a => a.id === appointmentId && a.businessId === businessId);
+  if (apt) {
+    apt.status = status;
+    writeLocal(data);
+  }
+  return apt;
+}
+
+export async function saveBusinessSecure(pin, business) {
+  if (isCloudEnabled()) {
+    return await sbRpc('upsert_business_secure', { p_pin: pin, p_business: business });
   }
   const data = readLocal();
   const idx = data.businesses.findIndex(b => b.id === business.id);
@@ -126,9 +221,9 @@ export async function saveBusiness(business) {
   return business;
 }
 
-export async function deleteBusiness(businessId) {
+export async function deleteBusinessSecure(adminPin, businessId) {
   if (isCloudEnabled()) {
-    await sbFetch(`businesses?id=eq.${encodeURIComponent(businessId)}`, { method: 'DELETE' });
+    await sbRpc('delete_business_secure', { p_admin_pin: adminPin, p_business_id: businessId });
     return;
   }
   const data = readLocal();
@@ -137,36 +232,17 @@ export async function deleteBusiness(businessId) {
   writeLocal(data);
 }
 
-export async function saveAppointment(appointment) {
-  if (isCloudEnabled()) {
-    await sbFetch('appointments?on_conflict=id', {
-      method: 'POST',
-      headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
-      body: JSON.stringify({
-        id: appointment.id,
-        business_id: appointment.businessId,
-        date: appointment.date,
-        time: appointment.time,
-        status: appointment.status,
-        data: appointment
-      })
-    });
-    return appointment;
-  }
-  const data = readLocal();
-  const idx = data.appointments.findIndex(a => a.id === appointment.id);
-  if (idx >= 0) data.appointments[idx] = appointment;
-  else data.appointments.push(appointment);
-  writeLocal(data);
-  return appointment;
-}
-
-export async function resetDemoData() {
+export async function resetDemoData(adminPin) {
   const seed = createSeedData();
   writeLocal(seed);
   if (isCloudEnabled()) {
-    for (const b of seed.businesses) await saveBusiness(b);
-    for (const a of seed.appointments) await saveAppointment(a);
+    for (const b of seed.businesses) await saveBusinessSecure(adminPin, b);
+    for (const a of seed.appointments) {
+      const biz = seed.businesses.find(x => x.id === a.businessId);
+      if (biz) {
+        try { await createBooking(biz, a); } catch {}
+      }
+    }
   }
   return seed;
 }

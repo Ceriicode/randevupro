@@ -1,4 +1,4 @@
-// Yardımcı fonksiyonlar: Tarih, saat slotları, WhatsApp, ICS takvim, formatlama
+// Yardımcı fonksiyonlar: Tarih, saat slotları (öğle molası + buffer), WhatsApp, ICS takvim, takip kodu
 
 export const DAY_NAMES_SHORT = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
 export const DAY_NAMES_FULL = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
@@ -12,6 +12,7 @@ export const STATUS_META = {
   confirmed: { label: 'Onaylandı', color: '#2563eb', bg: '#dbeafe' },
   in_progress: { label: 'İşlemde', color: '#7c3aed', bg: '#ede9fe' },
   completed: { label: 'Tamamlandı', color: '#059669', bg: '#d1fae5' },
+  no_show: { label: 'Gelmedi', color: '#991b1b', bg: '#fecaca' },
   cancelled: { label: 'İptal', color: '#dc2626', bg: '#fee2e2' }
 };
 
@@ -22,6 +23,11 @@ export function escapeHtml(str = '') {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+}
+
+export function generateBookingCode() {
+  const num = Math.floor(1000 + Math.random() * 9000);
+  return `RND-${num}`;
 }
 
 export function slugify(text = '') {
@@ -81,8 +87,8 @@ export function getNextDays(count = 14, closedDays = []) {
   return days;
 }
 
-function timeToMins(t) {
-  const [h, m] = t.split(':').map(Number);
+export function timeToMins(t) {
+  const [h, m] = String(t || '00:00').split(':').map(Number);
   return h * 60 + m;
 }
 
@@ -92,29 +98,68 @@ function minsToTime(mins) {
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
-export function generateTimeSlots(business, isoDate, existingAppointments, selectedStaff = 'Fark Etmez', requiredDuration = 30) {
-  const startM = timeToMins(business.workHours?.start || '09:00');
-  const endM = timeToMins(business.workHours?.end || '19:00');
-  const step = Number(business.workHours?.slotMinutes) || 30;
+export function buildSlotTimestamps(isoDate, timeStr, durationMins, bufferMins = 0) {
+  const [y, m, d] = isoDate.split('-').map(Number);
+  const [hh, mm] = timeStr.split(':').map(Number);
+  const start = new Date(y, m - 1, d, hh, mm, 0);
+  const end = new Date(start.getTime() + ((Number(durationMins) || 30) + (Number(bufferMins) || 0)) * 60000);
+  return {
+    startsAt: start.toISOString(),
+    endsAt: end.toISOString()
+  };
+}
+
+/**
+ * busyEntries: Hem tam randevu nesnelerini hem de Supabase'ten gelen anonim
+ * { start_time, duration, staff } slot kayıtlarını destekler.
+ */
+export function generateTimeSlots(business, isoDate, busyEntries, selectedStaff = 'Fark Etmez', requiredDuration = 30) {
+  const wh = business.workHours || {};
+  const startM = timeToMins(wh.start || '09:00');
+  const endM = timeToMins(wh.end || '19:00');
+  const step = Number(wh.slotMinutes) || 30;
+  const buffer = Number(wh.bufferMinutes) || 0;
+  const breakStartM = wh.breakStart ? timeToMins(wh.breakStart) : null;
+  const breakEndM = wh.breakEnd ? timeToMins(wh.breakEnd) : null;
+
   const now = new Date();
   const isToday = isoDate === toISODate(now);
   const nowMins = now.getHours() * 60 + now.getMinutes();
 
-  const activeApts = existingAppointments.filter(
-    a => a.businessId === business.id && a.date === isoDate && a.status !== 'cancelled'
-  );
+  const normalizedBusy = (busyEntries || [])
+    .filter(a => {
+      if (a.status === 'cancelled') return false;
+      if (a.businessId && a.businessId !== business.id) return false;
+      if (a.date && a.date !== isoDate) return false;
+      return true;
+    })
+    .map(a => ({
+      time: a.start_time || a.time,
+      duration: Number(a.duration || a.totalDuration) || step,
+      staff: a.staff || 'Fark Etmez'
+    }));
 
+  const realStaffCount = Math.max(1, (business.staff || []).filter(s => s !== 'Fark Etmez').length);
   const slots = [];
+
   for (let t = startM; t + Math.min(requiredDuration, step) <= endM; t += step) {
     const label = minsToTime(t);
     const isPast = isToday && t <= nowMins + 15;
-
-    // Çakışma kontrolü (aynı personel seçiliyse o personelin saatine bak; değilse kapasiteye bak)
     const slotEnd = t + Math.max(requiredDuration, step);
-    const overlapping = activeApts.filter(a => {
+
+    // Öğle molası kontrolü (Cal.com / Easy!Appointments standardı)
+    const inBreak =
+      breakStartM !== null &&
+      breakEndM !== null &&
+      breakEndM > breakStartM &&
+      t < breakEndM &&
+      slotEnd > breakStartM;
+
+    // Mevcut randevular + işlem arası tampon (buffer) çakışma kontrolü
+    const overlapping = normalizedBusy.filter(a => {
       const aStart = timeToMins(a.time);
-      const aEnd = aStart + (Number(a.totalDuration) || step);
-      const overlaps = t < aEnd && slotEnd > aStart;
+      const aEnd = aStart + a.duration + buffer;
+      const overlaps = t < aEnd && (slotEnd + buffer) > aStart;
       if (!overlaps) return false;
       if (selectedStaff && selectedStaff !== 'Fark Etmez') {
         return a.staff === selectedStaff || a.staff === 'Fark Etmez';
@@ -122,15 +167,15 @@ export function generateTimeSlots(business, isoDate, existingAppointments, selec
       return true;
     });
 
-    const realStaffCount = Math.max(1, (business.staff || []).filter(s => s !== 'Fark Etmez').length);
-    const isBooked = selectedStaff && selectedStaff !== 'Fark Etmez'
-      ? overlapping.length > 0
-      : overlapping.length >= realStaffCount;
+    const isBooked =
+      selectedStaff && selectedStaff !== 'Fark Etmez'
+        ? overlapping.length > 0
+        : overlapping.length >= realStaffCount;
 
     slots.push({
       time: label,
-      disabled: isPast || isBooked,
-      reason: isPast ? 'Geçti' : isBooked ? 'Dolu' : 'Müsait'
+      disabled: isPast || inBreak || isBooked,
+      reason: isPast ? 'Geçti' : inBreak ? 'Mola' : isBooked ? 'Dolu' : 'Müsait'
     });
   }
   return slots;
@@ -162,6 +207,7 @@ export function buildCustomerBookingWhatsApp(business, apt) {
 
   const lines = [
     `Merhaba ${business.name}, online randevu oluşturdum:`,
+    apt.bookingCode ? `🔖 Kod: ${apt.bookingCode}` : null,
     `👤 Ad Soyad: ${apt.customerName}`,
     `📅 Tarih/Saat: ${formatTurkishDate(apt.date)} - ${apt.time}`,
     `🛠️ İşlem: ${serviceNames}`,
@@ -176,7 +222,7 @@ export function buildCustomerBookingWhatsApp(business, apt) {
 export function buildReminderWhatsApp(business, apt) {
   const serviceNames = apt.services.map(s => s.name).join(', ');
   const extraText = apt.extra?.plate ? ` (${apt.extra.plate})` : '';
-  const msg = `Merhaba ${apt.customerName}, ${business.name} randevunuzu hatırlatmak isteriz.\n📅 ${formatTurkishDate(apt.date)} saat ${apt.time}\n🛠️ ${serviceNames}${extraText}\n📍 ${business.address}\nDeğişiklik için bu mesaja yanıt verebilirsiniz.`;
+  const msg = `Merhaba ${apt.customerName}, ${business.name} randevunuzu hatırlatmak isteriz.${apt.bookingCode ? `\n🔖 Kod: ${apt.bookingCode}` : ''}\n📅 ${formatTurkishDate(apt.date)} saat ${apt.time}\n🛠️ ${serviceNames}${extraText}\n📍 ${business.address}\nDeğişiklik için bu mesaja yanıt verebilirsiniz.`;
   return buildWhatsAppUrl(apt.customerPhone, msg);
 }
 
@@ -206,7 +252,7 @@ export function downloadICS(business, apt) {
     `DTEND:${fmt(end)}`,
     `SUMMARY:${summary}`,
     `LOCATION:${business.address || ''}`,
-    `DESCRIPTION:Telefon: ${business.phone || ''}`,
+    `DESCRIPTION:Randevu Kodu: ${apt.bookingCode || '-'} | Telefon: ${business.phone || ''}`,
     'END:VEVENT',
     'END:VCALENDAR'
   ].join('\r\n');
@@ -237,5 +283,5 @@ export function showToast(message, type = 'success') {
   setTimeout(() => {
     el.classList.remove('show');
     setTimeout(() => el.remove(), 250);
-  }, 2800);
+  }, 3000);
 }
