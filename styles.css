@@ -1606,6 +1606,105 @@ body.has-bg-image {
 .mb-2 { margin-bottom: 14px; }
 .empty-state { text-align: center; padding: 36px 16px; color: var(--muted); font-size: 14px; }
 
+/* Esnaf Paneli Bildirim Zili & Ses Seçici Popover */
+.bell-wrap {
+  position: relative;
+  display: inline-flex;
+}
+
+.bell-btn {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f8fafc;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.bell-btn:hover {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.26);
+}
+
+.bell-btn.has-pending {
+  border-color: rgba(249, 115, 22, 0.55);
+  color: #fb923c;
+}
+
+.bell-btn.ringing .ic {
+  animation: bellShake 0.7s ease-in-out 2;
+}
+
+@keyframes bellShake {
+  0%, 100% { transform: rotate(0deg); }
+  20% { transform: rotate(18deg); }
+  40% { transform: rotate(-16deg); }
+  60% { transform: rotate(12deg); }
+  80% { transform: rotate(-8deg); }
+}
+
+.bell-badge {
+  position: absolute;
+  top: -5px;
+  right: -5px;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #f97316, #ef4444);
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 800;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 8px rgba(239, 68, 68, 0.5);
+}
+
+.bell-popover {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  width: 300px;
+  max-width: calc(100vw - 24px);
+  background: rgba(14, 16, 26, 0.96);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 16px;
+  padding: 14px;
+  box-shadow: var(--shadow-lg);
+  z-index: 80;
+  animation: viewFadeUp 0.2s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.sound-opt {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.03);
+  color: #f8fafc;
+  text-align: left;
+  cursor: pointer;
+  margin-bottom: 6px;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.sound-opt:hover { background: rgba(255, 255, 255, 0.08); }
+.sound-opt.active {
+  border-color: var(--brand);
+  background: rgba(249, 115, 22, 0.14);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .reveal-ready, .view-enter, .slide-swap, .marquee-track, .border-beam-box, .btn-shimmer::after, .hero-wrap::after {
     animation: none !important;

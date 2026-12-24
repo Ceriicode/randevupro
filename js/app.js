@@ -4,7 +4,16 @@ import { getBranding, applyBusinessBranding, resetBodyBranding, renderBrandingEd
 import { getBusinessFields, getSectorTitle, getReadyActionLabel, buildReadyMessage, renderFullBusinessEditor, renderCustomFieldsEditor } from './custom-biz-editor.js';
 import { activatePageEffects } from './effects.js';
 import { mountMusicPlayer, destroyMusicPlayer } from './music-player.js';
-import { sendNtfyPush, showLocalNotification, requestBrowserNotificationPermission, generateDefaultNotifyTopic } from './notify.js';
+import {
+  SOUND_OPTIONS,
+  getSelectedSound,
+  setSelectedSound,
+  playSound,
+  sendNtfyPush,
+  showLocalNotification,
+  requestBrowserNotificationPermission,
+  generateDefaultNotifyTopic
+} from './notify.js';
 import {
   loadPublicBusinesses,
   loadBusySlots,
@@ -83,6 +92,7 @@ let state = {
   panelTab: 'appointments',
   panelFilter: 'today',
   panelSearch: '',
+  panelBellOpen: false,
   rescheduleAptId: null,
   adminTab: 'businesses',
   adminEditingBizId: null
@@ -1157,8 +1167,38 @@ async function renderPanel(slug) {
           <span class="logo-badge" style="background:${sector.color};">${sectorIcon(business.sector, 16)}</span>
           <span>${escapeHtml(business.name)}</span>
         </a>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          ${('Notification' in window && Notification.permission !== 'granted') ? `<button type="button" id="btn-enable-notif" class="btn btn-secondary btn-sm">${icon('zap', 14)} Bildirimleri Aç</button>` : ''}
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <div class="bell-wrap">
+            <button type="button" id="panel-bell-btn" class="bell-btn ${pendingCount > 0 ? 'has-pending' : ''}" title="Bildirimler ve Zil Sesi">
+              ${icon('bell', 17)}
+              ${pendingCount > 0 ? `<span class="bell-badge tabular">${pendingCount}</span>` : ''}
+            </button>
+            ${state.panelBellOpen ? `
+              <div class="bell-popover" id="panel-bell-popover">
+                <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+                  <strong style="font-size:13.5px;">Bildirim Zili & Sesleri</strong>
+                  ${pendingCount > 0 ? `<button type="button" id="bell-goto-pending" class="btn btn-dark btn-sm" style="padding:4px 9px;font-size:11px;">${pendingCount} Onay Bekliyor →</button>` : '<span class="muted small">Bekleyen yok</span>'}
+                </div>
+                <div class="small muted mb-1">Yeni randevu zil sesini seç (tıklayınca çalar):</div>
+                ${SOUND_OPTIONS.map(opt => {
+                  const isSel = getSelectedSound(business.id) === opt.id;
+                  return `
+                    <button type="button" class="sound-opt ${isSel ? 'active' : ''}" data-pick-sound="${opt.id}">
+                      <div>
+                        <div style="font-weight:700;font-size:12.5px;">${escapeHtml(opt.name)}</div>
+                        <div style="font-size:11px;color:var(--muted);">${escapeHtml(opt.desc)}</div>
+                      </div>
+                      <span style="font-size:11.5px;font-weight:700;color:${isSel ? '#fb923c' : 'var(--muted)'};">${isSel ? 'Seçili' : 'Dinle'}</span>
+                    </button>
+                  `;
+                }).join('')}
+                <div style="display:flex;gap:6px;margin-top:8px;">
+                  ${('Notification' in window && Notification.permission !== 'granted') ? `<button type="button" id="btn-enable-notif" class="btn btn-secondary btn-sm" style="flex:1;">Bildirim İzni Ver</button>` : ''}
+                  <button type="button" id="bell-close-btn" class="btn btn-secondary btn-sm" style="flex:1;">Kapat</button>
+                </div>
+              </div>
+            ` : ''}
+          </div>
           <a href="#/b/${encodeURIComponent(business.slug)}" class="btn btn-secondary btn-sm">Müşteri Linki</a>
           <button type="button" id="btn-copy-link" class="btn btn-dark btn-sm">${icon('copy', 14)} Kopyala</button>
         </div>
@@ -1201,20 +1241,53 @@ async function renderPanel(slug) {
     copyText(getBookingUrl(business.slug), 'Müşteri randevu linki kopyalandı!');
   });
 
+  document.getElementById('panel-bell-btn')?.addEventListener('click', () => {
+    state.panelBellOpen = !state.panelBellOpen;
+    renderPanel(slug);
+  });
+
+  document.getElementById('bell-close-btn')?.addEventListener('click', () => {
+    state.panelBellOpen = false;
+    renderPanel(slug);
+  });
+
+  document.getElementById('bell-goto-pending')?.addEventListener('click', () => {
+    state.panelBellOpen = false;
+    state.panelTab = 'appointments';
+    state.panelFilter = 'pending';
+    renderPanel(slug);
+  });
+
+  appEl.querySelectorAll('[data-pick-sound]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const soundId = btn.dataset.pickSound;
+      setSelectedSound(business.id, soundId);
+      playSound(soundId);
+      const bellEl = document.getElementById('panel-bell-btn');
+      if (bellEl) {
+        bellEl.classList.remove('ringing');
+        void bellEl.offsetWidth;
+        bellEl.classList.add('ringing');
+      }
+      showToast(soundId === 'mute' ? 'Bildirim sesi kapatıldı' : 'Zil sesi seçildi ve test edildi!');
+      renderPanel(slug);
+    });
+  });
+
   const enableNotifBtn = document.getElementById('btn-enable-notif');
   if (enableNotifBtn) {
     enableNotifBtn.addEventListener('click', async () => {
       const perm = await requestBrowserNotificationPermission();
       if (perm === 'granted') {
-        showLocalNotification(business.name, 'Anlık sesli randevu bildirimleri açıldı!');
-        enableNotifBtn.remove();
+        showLocalNotification(business.name, 'Anlık sesli randevu bildirimleri açıldı!', business.id);
+        renderPanel(slug);
       } else {
         showToast('Tarayıcı bildirim izni verilmedi.', 'error');
       }
     });
   }
 
-  // Esnaf paneli açıkken 20 sn'de bir yeni randevu kontrolü + sesli bildirim
+  // Esnaf paneli açıkken 20 sn'de bir yeni randevu kontrolü + seçili zil sesiyle bildirim
   const knownIds = new Set(bizApts.map(a => a.id));
   state.panelPollTimer = setInterval(async () => {
     try {
@@ -1226,8 +1299,11 @@ async function renderPanel(slug) {
         const first = newlyArrived[0];
         showLocalNotification(
           `Yeni Randevu: ${first.customerName}`,
-          `${formatTurkishDate(first.date)} · ${first.time} — ${first.services.map(s => s.name).join(', ')}`
+          `${formatTurkishDate(first.date)} · ${first.time} — ${first.services.map(s => s.name).join(', ')}`,
+          business.id
         );
+        const bellEl = document.getElementById('panel-bell-btn');
+        if (bellEl) bellEl.classList.add('ringing');
         showToast(`Yeni randevu geldi: ${first.customerName}!`);
         if (state.panelTab === 'appointments') renderPanel(slug);
       }

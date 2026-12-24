@@ -1,25 +1,78 @@
-// Ücretsiz Anlık Telefon Push Bildirimi (ntfy.sh) + Tarayıcı/PWA Bildirimi + Web Audio Zil Sesi
+// Ücretsiz Anlık Telefon Push Bildirimi (ntfy.sh) + Tarayıcı/PWA Bildirimi + 4 Seçenekli Web Audio Zil Sesi
 
-export function playChime() {
+export const SOUND_OPTIONS = [
+  { id: 'chime', name: 'Klasik Resepsiyon Çanı', desc: 'Net ve yumuşak çift nota' },
+  { id: 'shop', name: 'Dükkan Kapı Zili', desc: 'Üçlü yükselen neşeli tını' },
+  { id: 'cash', name: 'Sipariş / Kasa Zili', desc: 'Dikkat çekici parlak çift ding' },
+  { id: 'crystal', name: 'Yumuşak Kristal', desc: 'Sakin ve modern akustik ton' },
+  { id: 'mute', name: 'Sessiz', desc: 'Yalnızca ekranda bildirim' }
+];
+
+const SOUND_KEY_PREFIX = 'randevupro_sound_v1_';
+
+export function getSelectedSound(businessId = 'default') {
+  return localStorage.getItem(SOUND_KEY_PREFIX + businessId) || 'chime';
+}
+
+export function setSelectedSound(businessId = 'default', soundId = 'chime') {
+  localStorage.setItem(SOUND_KEY_PREFIX + businessId, soundId);
+}
+
+function playNotes(notes, type = 'sine', peak = 0.2) {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return;
     const ctx = new AudioCtx();
     const now = ctx.currentTime;
-    [660, 880].forEach((freq, i) => {
+    notes.forEach(({ freq, delay, dur, wave }) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now + i * 0.14);
-      gain.gain.setValueAtTime(0.001, now + i * 0.14);
-      gain.gain.exponentialRampToValueAtTime(0.18, now + i * 0.14 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.25);
+      osc.type = wave || type;
+      osc.frequency.setValueAtTime(freq, now + delay);
+      gain.gain.setValueAtTime(0.001, now + delay);
+      gain.gain.exponentialRampToValueAtTime(peak, now + delay + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
       osc.connect(gain);
       gain.connect(ctx.destination);
-      osc.start(now + i * 0.14);
-      osc.stop(now + i * 0.14 + 0.26);
+      osc.start(now + delay);
+      osc.stop(now + delay + dur + 0.02);
     });
   } catch {}
+}
+
+export function playSound(soundId = 'chime') {
+  if (soundId === 'mute') return;
+  if (soundId === 'shop') {
+    playNotes([
+      { freq: 523.25, delay: 0, dur: 0.22 },
+      { freq: 659.25, delay: 0.12, dur: 0.22 },
+      { freq: 783.99, delay: 0.24, dur: 0.36 }
+    ], 'triangle', 0.22);
+    return;
+  }
+  if (soundId === 'cash') {
+    playNotes([
+      { freq: 1174.66, delay: 0, dur: 0.16, wave: 'triangle' },
+      { freq: 1567.98, delay: 0.11, dur: 0.34, wave: 'sine' }
+    ], 'sine', 0.22);
+    return;
+  }
+  if (soundId === 'crystal') {
+    playNotes([
+      { freq: 587.33, delay: 0, dur: 0.42 },
+      { freq: 880.0, delay: 0.18, dur: 0.52 }
+    ], 'sine', 0.14);
+    return;
+  }
+  // Varsayılan: chime (Klasik Resepsiyon Çanı)
+  playNotes([
+    { freq: 660, delay: 0, dur: 0.24 },
+    { freq: 880, delay: 0.14, dur: 0.32 }
+  ], 'sine', 0.2);
+}
+
+export function playChime(businessId = 'default') {
+  playSound(getSelectedSound(businessId));
 }
 
 export async function requestBrowserNotificationPermission() {
@@ -32,8 +85,8 @@ export async function requestBrowserNotificationPermission() {
   }
 }
 
-export function showLocalNotification(title, body) {
-  playChime();
+export function showLocalNotification(title, body, businessId = 'default') {
+  playChime(businessId);
   if ('Notification' in window && Notification.permission === 'granted') {
     try {
       new Notification(title, { body });
@@ -41,11 +94,6 @@ export function showLocalNotification(title, body) {
   }
 }
 
-/**
- * 0 TL Anlık Mobil Push Bildirimi (ntfy.sh)
- * Esnaf veya müşteri ücretsiz ntfy uygulamasında kanala abone olduğunda
- * tarayıcı kapalı olsa bile telefonuna anında sesli bildirim düşer.
- */
 export async function sendNtfyPush(topic, title, message, priority = 'high') {
   const cleanTopic = String(topic || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
   if (!cleanTopic) return false;
