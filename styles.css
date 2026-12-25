@@ -194,7 +194,7 @@ button, input, select, textarea { font-family: inherit; }
   margin: 0 0 18px;
   font-size: clamp(38px, 6vw, 68px);
   font-weight: 800;
-  line-height: 1.02;
+  line-height: 1.14;
   letter-spacing: -0.045em;
   color: var(--carbon);
 }
@@ -576,7 +576,7 @@ button, input, select, textarea { font-family: inherit; }
   border: 1px solid var(--border);
 }
 
-.biz-icon-box img { width: 100%; height: 100%; object-fit: cover; border-radius: 11px; display: block; }
+.biz-icon-box img { width: 100%; height: 100%; object-fit: contain; background: #fff; border-radius: 11px; display: block; }
 .biz-title { font-size: 18px; font-weight: 800; margin: 0 0 2px; letter-spacing: -0.025em; color: var(--carbon); }
 .biz-desc { font-size: 13.5px; color: var(--muted); margin: 0; line-height: 1.5; }
 .biz-service-tags { display: flex; flex-wrap: wrap; gap: 6px; }
@@ -807,7 +807,7 @@ button, input, select, textarea { font-family: inherit; }
   box-shadow: 0 10px 24px rgba(0, 0, 0, 0.35);
 }
 
-.biz-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 15px; display: block; }
+.biz-avatar img { width: 100%; height: 100%; object-fit: contain; background: #fff; border-radius: 15px; display: block; }
 .biz-hero h1 { margin: 0 0 3px; font-size: 24px; font-weight: 800; letter-spacing: -0.025em; }
 .biz-hero p { margin: 0; color: #a1a1aa; font-size: 13.5px; }
 .biz-hero-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
@@ -1117,3 +1117,46 @@ body.has-bg-image .card { background: rgba(255,255,255,0.92); backdrop-filter: b
 .mb-1 { margin-bottom: 8px; }
 .mb-2 { margin-bottom: 14px; }
 .empty-state { text-align: center; padding: 36px 16px; color: var(--muted); font-size: 14px; }
+
+/* ---------- v3.0.1 ---------- */
+.logo-mark { min-width: 0; }
+.logo-badge { flex-shrink: 0; }
+.topbar-inner .logo-mark > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.topbar-inner > div { flex-shrink: 0; }
+
+/* Durum yalnız eşitlenirken ya da hata olunca görünür; içerik ekranlarında rozet sayfanın sonunda durur */
+.sync-pill:not(.syncing):not(.error) { display: none; }
+body[data-view="booking"] #app-status-dock, body[data-view="panel"] #app-status-dock { position: static; display: flex; justify-content: flex-end; padding: 0 12px 12px; }
+
+.service-meta { flex-wrap: wrap; }
+.service-meta span { white-space: nowrap; }
+.hero-chip strong { white-space: nowrap; text-decoration: underline; text-underline-offset: 2px; }
+.service-item:focus-visible, .btn:focus-visible, .choice-chip:focus-visible, .date-btn:focus-visible, .time-btn:focus-visible { outline: 2px solid var(--carbon); outline-offset: 2px; }
+
+.booking-main { padding-bottom: 20px; }
+.sticky-bar { border-radius: 20px; padding: 12px 12px 12px 18px; }
+.sticky-info { min-width: 0; }
+.sticky-sub { font-size: 12px; color: #a1a1aa; }
+.sticky-main { font-size: 15px; font-weight: 800; }
+.sticky-bar .btn { flex-shrink: 0; padding: 13px 18px; }
+.powered-by { text-align: center; font-size: 12px; color: var(--muted); margin: 22px 0 0; }
+.powered-by a { font-weight: 700; }
+body.has-bg-image .powered-by, body.has-bg-image .powered-by a { color: #fff; }
+
+.apt-more { flex-basis: auto; }
+.apt-more[open] { flex-basis: 100%; }
+.apt-more summary { list-style: none; }
+.apt-more summary::-webkit-details-marker { display: none; }
+.apt-more-menu { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+
+#wa-prompt { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 110; display: flex; align-items: center; gap: 10px; width: max-content; max-width: calc(100vw - 24px); background: var(--carbon); color: #fff; padding: 10px 10px 10px 16px; border-radius: 18px; box-shadow: var(--shadow-lg); font-size: 13px; font-weight: 600; }
+#wa-prompt > button { background: none; border: 0; color: #fff; font-size: 22px; line-height: 1; width: 36px; height: 36px; cursor: pointer; flex-shrink: 0; }
+#toast-container { bottom: 92px; width: max-content; max-width: calc(100vw - 32px); }
+.toast { border-radius: 16px; }
+
+@media (max-width: 640px) {
+  .input, .select, .textarea { font-size: 16px; } /* iPhone odaklanınca sayfayı büyütmesin */
+  .hide-mobile { display: none; }
+  .hero-eyebrow { font-size: 11.5px; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .reveal-ready { opacity: 1; transform: none; } }

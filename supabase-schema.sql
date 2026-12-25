@@ -5,7 +5,7 @@
 -- Kurulum:
 -- 1. supabase.com -> Yeni ücretsiz proje -> SQL Editor
 -- 2. Bu dosyanın tamamını yapıştır ve RUN de.
--- 3. İlk admin PIN'i varsayılan '1453' olarak ayarlanır; aşağıdan değiştirebilirsin.
+-- 3. Ardından supabase-v3.0.1.sql dosyasını da çalıştır; rastgele üretilen yönetici PIN'i orada görünür.
 -- ============================================================================
 
 create extension if not exists btree_gist;
@@ -17,7 +17,7 @@ create table if not exists public.app_secrets (
 );
 
 insert into public.app_secrets (key, value)
-values ('admin_pin', '1453')
+values ('admin_pin', substr(translate(gen_random_uuid()::text || gen_random_uuid()::text, '-abcdef', ''), 1, 8))
 on conflict (key) do nothing;
 
 -- 2. İşletmeler Tablosu (PIN sütunu dışarıya doğrudan açılmaz)

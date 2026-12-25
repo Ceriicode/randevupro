@@ -88,9 +88,10 @@ export async function requestBrowserNotificationPermission() {
 export function showLocalNotification(title, body, businessId = 'default') {
   playChime(businessId);
   if ('Notification' in window && Notification.permission === 'granted') {
-    try {
-      new Notification(title, { body });
-    } catch {}
+    // Android yalnız service worker üzerinden bildirime izin veriyor
+    navigator.serviceWorker?.ready
+      .then(reg => reg.showNotification(title, { body }))
+      .catch(() => {});
   }
 }
 
@@ -115,6 +116,11 @@ export async function sendNtfyPush(topic, title, message, priority = 'high') {
 
 export function generateDefaultNotifyTopic(slug = 'isletme') {
   const clean = String(slug).replace(/[^a-z0-9-]/gi, '').slice(0, 20) || 'isletme';
-  const rand = Math.random().toString(36).slice(2, 6);
+  const rand = randomToken();
   return `randevupro-${clean}-${rand}`;
+}
+
+/** Tahmin edilemeyen kanal eki: ntfy kanallarını adını bilen herkes okuyabilir. */
+export function randomToken() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(10)), b => b.toString(16).padStart(2, '0')).join('');
 }

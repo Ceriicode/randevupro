@@ -16,12 +16,12 @@ Tamamen ücretsiz çalışabilen, sıfır bağımlılıklı, mobil öncelikli (P
 4. **Güzellik Merkezi & Kadın Kuaförü** (`guzellik`) — Uzman seçimi, çoklu işlem.
 5. **Pilates / Klinik / Diyetisyen** (`saglik`) — Görüşme tipi + seans hatırlatma.
 
-## Varsayılan Giriş Şifreleri
-- **Süper Admin (`#/admin`):** `1453`
-- **Demo Esnaf Panelleri (`#/panel/<slug>`):** `1234`
+## Girişler
+- **Yönetici (`#/admin`):** PIN herkese açık yazılmaz; `supabase-v3.0.1.sql` çalışınca sonuç tablosunda görünür, panelden değiştirilir.
+- **Örnek esnaf panelleri (`#/panel/<slug>`):** `1234` (yalnız demo dükkanlar; gerçek dükkanda kullanma).
 
 ## Gerçek Müşteriye Satınca Ücretsiz Çoklu Cihaz (Supabase) Geçişi
 1. [supabase.com](https://supabase.com) üzerinden ücretsiz hesap ve proje aç (0 TL).
-2. Sol menüden **SQL Editor**'a gir ve `supabase-schema.sql` dosyasının tamamını yapıştırıp **Run** de.
+2. Sol menüden **SQL Editor**'a gir ve `supabase-schema.sql` dosyasının tamamını yapıştırıp **Run** de. Sonra aynısını `supabase-v3.0.1.sql` için yap.
 3. **Project Settings → API** altından `Project URL` ve `anon public` anahtarını kopyala.
 4. `#/admin` → **Ücretsiz Bulut & Yedek** sekmesinden yapıştır (veya tüm cihazlarda sabit olsun diye `app/js/store.js` içindeki `DEFAULT_CLOUD_CONFIG` alanına yazıp GitHub'a push et).

@@ -12,7 +12,8 @@ import {
   sendNtfyPush,
   showLocalNotification,
   requestBrowserNotificationPermission,
-  generateDefaultNotifyTopic
+  generateDefaultNotifyTopic,
+  randomToken
 } from './notify.js';
 import {
   loadPublicBusinesses,
@@ -20,6 +21,11 @@ import {
   loadPanelAppointments,
   loadAllLocalAppointments,
   createBooking,
+  createPanelBooking,
+  loadPanelPrivate,
+  verifyAdminPin,
+  changeAdminPin,
+  useLocalMode,
   updateAppointmentStatus,
   rescheduleAppointment,
   saveBusinessSecure,
@@ -30,8 +36,7 @@ import {
   getCloudConfig,
   saveCloudConfig,
   isCloudEnabled,
-  getAdminPin,
-  setAdminPin
+  getAdminPin
 } from './store.js';
 import {
   DAY_NAMES_SHORT,
@@ -50,16 +55,15 @@ import {
   generateTimeSlots,
   buildCustomerBookingWhatsApp,
   buildReminderWhatsApp,
-  buildConfirmedWhatsApp,
   buildStatusWhatsApp,
   buildRescheduleWhatsApp,
   buildWhatsAppUrl,
-  openWhatsAppSafe,
+  showWhatsAppPrompt,
+  directionsUrl,
   bindNameAndPhoneInputs,
   formatTRNameInput,
   formatTRPhoneInput,
   parseCoords,
-  buildNavigationLinks,
   requestBrowserGPS,
   downloadICS,
   showToast
@@ -153,6 +157,24 @@ function parseRoute() {
   return { view: 'home' };
 }
 
+function renderOffline() {
+  destroyMusicPlayer();
+  setTheme();
+  appEl.innerHTML = `
+    <main class="container-narrow">
+      <div class="card empty-state" style="margin-top:48px;">
+        <h2>Bağlantı kurulamadı</h2>
+        <p>Randevu sistemine şu anda ulaşılamıyor. İnternetinizi kontrol edip tekrar deneyin.</p>
+        <button type="button" id="btn-retry" class="btn btn-dark mt-1">Tekrar Dene</button>
+      </div>
+    </main>`;
+  document.getElementById('btn-retry').addEventListener('click', async e => {
+    e.target.disabled = true;
+    await refreshBusinesses();
+    render();
+  });
+}
+
 async function render() {
   if (state.heroTimer) {
     clearInterval(state.heroTimer);
@@ -163,6 +185,11 @@ async function render() {
     state.panelPollTimer = null;
   }
   const route = parseRoute();
+  document.body.dataset.view = route.view;
+  if (state.mode === 'error') {
+    renderOffline();
+    return;
+  }
   if (route.view !== 'booking') {
     destroyMusicPlayer();
   }
@@ -205,7 +232,7 @@ const HERO_SLIDES = [
   },
   {
     slug: 'silivri-pro-detailing',
-    badge: 'Oto Yıkama & Detailing · Koyu Tema',
+    badge: 'Oto Yıkama & Detailing',
     accent: '#0284c7',
     name: 'Silivri Pro Detailing',
     address: 'Alipaşa Mah. E-5 Yan Yol No:42',
@@ -224,7 +251,7 @@ const HERO_SLIDES = [
   },
   {
     slug: 'aura-guzellik-silivri',
-    badge: 'Güzellik & Bakım · Sıcak Krem',
+    badge: 'Güzellik & Bakım',
     accent: '#be185d',
     name: 'Aura Güzellik Silivri',
     address: 'Mimar Sinan Mah. Sahil Cad. No:26',
@@ -256,8 +283,11 @@ const SECTOR_COVERS = {
 function renderHeroPhoneSlide(slide, isCenter = false) {
   const isDark = slide.themeBg === '#141417';
   const borderCol = isDark ? 'rgba(255,255,255,0.10)' : 'rgba(12,13,16,0.09)';
+  // Yayında olmayan örnekler tıklanınca "İşletme bulunamadı"ya gitmesin
+  const isLive = state.businesses.some(b => b.slug === slide.slug && b.active !== false);
+  const tag = isLive ? 'a' : 'div';
   return `
-    <a href="#/b/${encodeURIComponent(slide.slug)}" class="showcase-card ${isCenter ? 'is-center' : ''}">
+    <${tag} ${isLive ? `href="#/b/${encodeURIComponent(slide.slug)}"` : ''} class="showcase-card ${isCenter ? 'is-center' : ''}">
       <div class="phone-screen" style="background:${slide.themeBg};">
         <div class="phone-header" style="border-bottom:2px solid ${slide.accent};">
           <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
@@ -293,7 +323,7 @@ function renderHeroPhoneSlide(slide, isCenter = false) {
           </div>
         </div>
       </div>
-    </a>
+    </${tag}>
   `;
 }
 
@@ -313,15 +343,10 @@ function renderHome() {
   const activeBusinesses = state.businesses.filter(b => b.active !== false);
   const filteredBiz = state.homeSectorFilter === 'all'
     ? activeBusinesses
-    : activeBusinesses.filter(b => b.sector === state.homeSectorFilter);
+    : activeBusinesses.filter(b => state.homeSectorFilter === 'other' ? !SECTORS[b.sector] : b.sector === state.homeSectorFilter);
 
-  const missingSamples = !activeBusinesses.some(b => b.slug === 'usta-eller-oto') || !activeBusinesses.some(b => b.slug === 'silivri-pro-detailing');
   const firstDemoSlug = activeBusinesses[0]?.slug || 'usta-eller-oto';
   const currentSlide = HERO_SLIDES[state.heroSlideIndex % HERO_SLIDES.length];
-
-  const modePill = state.mode === 'cloud'
-    ? `<span class="mode-pill cloud">${icon('cloud', 14)} Canlı Bulut</span>`
-    : `<span class="mode-pill">${icon('shield', 14)} Demo Modu</span>`;
 
   appEl.innerHTML = `
     <header class="topbar">
@@ -336,7 +361,6 @@ function renderHome() {
           <a href="#nasil-calisir" id="nav-nasil">Nasıl Çalışır?</a>
         </nav>
         <div style="display:flex;align-items:center;gap:8px;">
-          ${modePill}
           <a href="#/admin" class="btn btn-dark btn-sm">${icon('settings', 15)} Yönetici</a>
         </div>
       </div>
@@ -387,7 +411,7 @@ function renderHome() {
               <button type="button" class="carousel-dot ${idx === (state.heroSlideIndex % HERO_SLIDES.length) ? 'active' : ''}" data-hero-dot="${idx}" aria-label="${escapeHtml(s.name)}"></button>
             `).join('')}
           </div>
-          <div class="carousel-caption" id="hero-caption">${state.heroSlideIndex % HERO_SLIDES.length + 1} / ${HERO_SLIDES.length} · ${escapeHtml(currentSlide.name)} (İncelemek için karta tıkla veya kaydır)</div>
+          <div class="carousel-caption" id="hero-caption">${state.heroSlideIndex % HERO_SLIDES.length + 1} / ${HERO_SLIDES.length} · ${escapeHtml(currentSlide.name)}</div>
         </div>
       </div>
     </section>
@@ -410,7 +434,6 @@ function renderHome() {
             <h2 class="section-title">Sektörünüze özel anında hazır işletmeler</h2>
           </div>
           <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-            ${missingSamples ? `<button type="button" id="home-restore-samples" class="btn btn-dark btn-sm">${icon('plus', 14)} Örnek 2 İşletmeyi Geri Getir</button>` : ''}
             <span class="muted small">Esnaf paneli demo PIN: <strong style="color:var(--text);">1234</strong></span>
           </div>
         </div>
@@ -419,11 +442,12 @@ function renderHome() {
           <button class="filter-pill ${state.homeSectorFilter === 'all' ? 'active' : ''}" data-hfilter="all">
             Tümü (${activeBusinesses.length})
           </button>
-          ${Object.values(SECTORS).map(s => `
+          ${Object.values(SECTORS).filter(s => activeBusinesses.some(b => b.sector === s.id)).map(s => `
             <button class="filter-pill ${state.homeSectorFilter === s.id ? 'active' : ''}" data-hfilter="${s.id}">
               ${sectorIcon(s.id, 14)} ${escapeHtml(s.shortName)}
             </button>
           `).join('')}
+          ${activeBusinesses.some(b => !SECTORS[b.sector]) ? `<button class="filter-pill ${state.homeSectorFilter === 'other' ? 'active' : ''}" data-hfilter="other">Diğer</button>` : ''}
         </div>
 
         <div class="grid-cards">
@@ -599,24 +623,10 @@ function renderHome() {
   appEl.querySelectorAll('[data-hfilter]').forEach(btn => {
     btn.addEventListener('click', () => {
       state.homeSectorFilter = btn.dataset.hfilter;
+      if (state.heroTimer) clearInterval(state.heroTimer);
       renderHome();
     });
   });
-
-  // Ana sayfadan tek tıkla örnek 2 işletmeyi geri getir
-  const homeRestoreBtn = document.getElementById('home-restore-samples');
-  if (homeRestoreBtn) {
-    homeRestoreBtn.addEventListener('click', async () => {
-      try {
-        await restoreTwoSampleBusinesses(state.adminPinSession || getAdminPin());
-        await refreshBusinesses();
-        showToast('Usta Eller Oto Servis ve Silivri Pro Detailing geri eklendi!');
-        renderHome();
-      } catch (err) {
-        showToast(err.message || 'Geri yüklemek için Yönetici panelinden giriş yapın.', 'error');
-      }
-    });
-  }
 
   // Hero 3'lü Vitrin Galerisi (Oklar + Noktalar + Parmakla Swipe + 6sn Otomatik)
   const updateHeroSlide = (nextIdx) => {
@@ -625,7 +635,7 @@ function renderHome() {
     const slot = document.getElementById('hero-slide-slot');
     const cap = document.getElementById('hero-caption');
     if (slot) slot.innerHTML = renderHeroTrio(state.heroSlideIndex);
-    if (cap) cap.textContent = `${state.heroSlideIndex + 1} / ${HERO_SLIDES.length} · ${s.name} (İncelemek için karta tıkla veya kaydır)`;
+    if (cap) cap.textContent = `${state.heroSlideIndex + 1} / ${HERO_SLIDES.length} · ${s.name}`;
     appEl.querySelectorAll('[data-hero-dot]').forEach(d => {
       d.classList.toggle('active', Number(d.dataset.heroDot) === state.heroSlideIndex);
     });
@@ -672,6 +682,38 @@ function renderHome() {
 // ==========================================
 // 2. MÜŞTERİ RANDEVU EKRANI (#/b/<slug>)
 // ==========================================
+async function reloadBusySlots(business, booking) {
+  const date = booking.selectedDate;
+  try {
+    const busy = await loadBusySlots(business.id, date);
+    if (booking.selectedDate !== date) return;
+    booking.busySlots = busy;
+    booking.busyError = false;
+  } catch {
+    if (booking.selectedDate === date) booking.busyError = true;
+  }
+}
+
+/** Ekran yeniden çizilirken müşterinin yazdıklarını, gün şeridini ve odağı korur. */
+function keepBookingInputs() {
+  const form = document.getElementById('booking-form');
+  if (!form) return () => {};
+  const values = [...form.querySelectorAll('input, textarea')].map(el => [el.id, el.value]);
+  const stripLeft = appEl.querySelector('.date-strip')?.scrollLeft || 0;
+  const active = document.activeElement;
+  const attr = ['data-service-id', 'data-staff', 'data-date', 'data-time'].find(a => active?.hasAttribute?.(a));
+  const focusSel = attr && `[${attr}="${CSS.escape(active.getAttribute(attr))}"]`;
+  return () => {
+    values.forEach(([id, value]) => {
+      const el = document.getElementById(id);
+      if (el) el.value = value;
+    });
+    const strip = appEl.querySelector('.date-strip');
+    if (strip) strip.scrollLeft = stripLeft;
+    if (focusSel) appEl.querySelector(focusSel)?.focus({ preventScroll: true });
+  };
+}
+
 async function renderBooking(slug, reloadBusy = true) {
   const business = state.businesses.find(b => b.slug === slug);
   if (!business) {
@@ -704,6 +746,7 @@ async function renderBooking(slug, reloadBusy = true) {
     return;
   }
 
+  let isFirstLoad = false;
   if (state.booking.slug !== slug) {
     const days = getNextDays(14, business.workHours?.closedDays || []);
     const firstOpen = days.find(d => !d.isClosed) || days[0];
@@ -714,9 +757,10 @@ async function renderBooking(slug, reloadBusy = true) {
       selectedDate: firstOpen.iso,
       selectedTime: null,
       busySlots: [],
-      confirmedApt: null
+      confirmedApt: null,
+      busyError: false
     };
-    reloadBusy = true;
+    isFirstLoad = true;
   }
 
   if (state.booking.confirmedApt) {
@@ -724,8 +768,23 @@ async function renderBooking(slug, reloadBusy = true) {
     return;
   }
 
-  if (reloadBusy) {
-    state.booking.busySlots = await loadBusySlots(business.id, state.booking.selectedDate);
+  if (isFirstLoad) {
+    // İlk boş saati olan günden başla (akşam açılınca dolu/geçmiş bugünü gösterme)
+    const booking = state.booking;
+    const openDays = getNextDays(14, business.workHours?.closedDays || []).filter(d => !d.isClosed);
+    const hasFree = (iso, busy) => generateTimeSlots(business, iso, busy, 'Fark Etmez', 30).some(s => !s.disabled);
+    for (const day of openDays.filter(d => hasFree(d.iso, [])).slice(0, 5)) {
+      booking.selectedDate = day.iso;
+      await reloadBusySlots(business, booking);
+      if (booking.busyError || hasFree(day.iso, booking.busySlots)) break;
+    }
+    if (parseRoute().slug !== slug || state.booking !== booking) return;
+  } else if (reloadBusy) {
+    const booking = state.booking;
+    const date = booking.selectedDate;
+    await reloadBusySlots(business, booking);
+    // Beklerken başka gün ya da sayfa seçildiyse bu eski cevabı çizme
+    if (parseRoute().slug !== slug || state.booking !== booking || booking.selectedDate !== date) return;
   }
 
   const selectedServices = business.services.filter(s => state.booking.selectedServiceIds.includes(s.id));
@@ -733,27 +792,26 @@ async function renderBooking(slug, reloadBusy = true) {
   const totalPrice = selectedServices.reduce((sum, s) => sum + (Number(s.price) || 0), 0);
 
   const days = getNextDays(14, business.workHours?.closedDays || []);
-  const slots = generateTimeSlots(
+  const slots = state.booking.busyError ? [] : generateTimeSlots(
     business,
     state.booking.selectedDate,
     state.booking.busySlots,
     state.booking.selectedStaff,
     totalDuration || 30
-  );
+  ).filter(sl => sl.reason !== 'Geçti');
+  const noFreeSlot = !slots.some(sl => !sl.disabled);
 
   if (state.booking.selectedTime && !slots.some(s => s.time === state.booking.selectedTime && !s.disabled)) {
     state.booking.selectedTime = null;
+    showToast('Seçtiğiniz saat bu işlemler için uygun değil, lütfen yeniden seçin.', 'error');
   }
 
-  const navLinks = buildNavigationLinks(business);
+  const nextStep = !selectedServices.length ? 'İşlem seçin' : !state.booking.selectedTime ? 'Saat seçin' : '';
+  const restoreInputs = keepBookingInputs();
 
   appEl.innerHTML = `
     <div class="biz-hero ${br.banner ? 'has-banner' : ''}" ${br.banner ? `style="background-image:url('${escapeHtml(br.banner)}');"` : ''}>
       <div class="biz-hero-inner">
-        <div class="biz-hero-top">
-          <a href="#/" class="hero-chip">${icon('arrowLeft', 14)} Tüm Demolar</a>
-          <a href="#/panel/${encodeURIComponent(business.slug)}" class="hero-chip">${icon('store', 14)} Esnaf Paneli</a>
-        </div>
         <div class="biz-profile-row">
           <div class="biz-avatar">${br.logo ? `<img src="${escapeHtml(br.logo)}" alt="Logo" />` : sectorIcon(business.sector, 24)}</div>
           <div>
@@ -762,19 +820,14 @@ async function renderBooking(slug, reloadBusy = true) {
           </div>
         </div>
         <div class="biz-hero-chips">
-          ${business.address ? `<span class="hero-chip">${icon('mapPin', 14)} ${escapeHtml(business.address)}</span>` : ''}
+          ${business.address ? `<a href="${escapeHtml(directionsUrl(business))}" target="_blank" rel="noopener" class="hero-chip">${icon('mapPin', 14)} <span>${escapeHtml(business.address)} · <strong>Yol tarifi</strong></span></a>` : ''}
           ${business.phone ? `<a href="tel:${escapeHtml(business.phone)}" class="hero-chip">${icon('phone', 14)} ${escapeHtml(business.phone)}</a>` : ''}
           <span class="hero-chip">${icon('clock', 14)} ${business.workHours.start} – ${business.workHours.end}</span>
-        </div>
-        <div class="biz-hero-chips" style="margin-top:10px;">
-          <a href="${navLinks.google}" target="_blank" rel="noopener" class="hero-chip" style="background:rgba(255,255,255,0.14);color:#fff;">${icon('mapPin', 13)} Google Maps</a>
-          <a href="${navLinks.yandex}" target="_blank" rel="noopener" class="hero-chip" style="background:rgba(255,255,255,0.14);color:#fff;">${icon('mapPin', 13)} Yandex Navi</a>
-          <a href="${navLinks.apple}" target="_blank" rel="noopener" class="hero-chip" style="background:rgba(255,255,255,0.14);color:#fff;">${icon('mapPin', 13)} Apple Haritalar</a>
         </div>
       </div>
     </div>
 
-    <main class="container-narrow" style="padding-bottom: 48px;">
+    <main class="container-narrow booking-main">
       <!-- ADIM 1: İŞLEM SEÇİMİ -->
       <section class="card">
         <h2 class="step-heading"><span class="step-num">1</span> Yapılacak İşlemi Seçin</h2>
@@ -785,7 +838,7 @@ async function renderBooking(slug, reloadBusy = true) {
             const durText = formatServiceDuration(s);
             const priceText = formatServicePrice(s);
             return `
-              <div class="service-item ${isSelected ? 'selected' : ''}" data-service-id="${escapeHtml(s.id)}">
+              <div class="service-item ${isSelected ? 'selected' : ''}" data-service-id="${escapeHtml(s.id)}" role="checkbox" aria-checked="${isSelected}" tabindex="0">
                 <div style="display:flex;align-items:center;gap:12px;">
                   <div class="check-circle">${isSelected ? icon('check', 13) : ''}</div>
                   <div>
@@ -832,12 +885,15 @@ async function renderBooking(slug, reloadBusy = true) {
         </div>
 
         <div class="time-grid">
-          ${slots.length === 0 ? `<p class="muted small">Bu gün için uygun saat bulunmuyor.</p>` : slots.map(sl => `
+          ${noFreeSlot ? '' : slots.map(sl => `
             <button type="button" class="time-btn ${state.booking.selectedTime === sl.time ? 'selected' : ''}" data-time="${sl.time}" ${sl.disabled ? 'disabled' : ''} title="${sl.reason}">
               ${sl.time}
             </button>
           `).join('')}
         </div>
+        ${state.booking.busyError
+          ? `<p class="small mt-2">Saatler yüklenemedi. <button type="button" id="btn-retry-slots" class="btn btn-secondary btn-sm">Tekrar dene</button></p>`
+          : noFreeSlot ? `<p class="muted small mt-2">Bu gün için uygun saat yok. ${selectedServices.length > 1 ? 'Seçtiğiniz işlemler bu güne sığmıyor olabilir; ' : ''}Başka bir gün seçin veya işletmeyi arayın.</p>` : ''}
         ${business.workHours?.breakStart ? `<p class="muted small mt-2">Öğle molası: ${business.workHours.breakStart}–${business.workHours.breakEnd} arası kapalıdır.</p>` : ''}
       </section>
 
@@ -849,12 +905,12 @@ async function renderBooking(slug, reloadBusy = true) {
 
           <div class="form-row">
             <div class="form-group">
-              <label for="c-name">Ad Soyad * <span class="muted small" style="font-weight:500;">(Sadece harf · otomatik büyük)</span></label>
-              <input id="c-name" class="input" type="text" required minlength="2" maxlength="80" placeholder="ÖRN: AHMET YILMAZ" style="text-transform:uppercase;" />
+              <label for="c-name">Ad Soyad *</label>
+              <input id="c-name" class="input" type="text" required minlength="2" maxlength="80" autocomplete="name" placeholder="Ad Soyad" style="text-transform:uppercase;" />
             </div>
             <div class="form-group">
-              <label for="c-phone">Cep Telefonu * <span class="muted small" style="font-weight:500;">(05XX-XXX-XX-XX)</span></label>
-              <input id="c-phone" class="input tabular" type="tel" inputmode="numeric" required maxlength="14" placeholder="0532-941-61-19" />
+              <label for="c-phone">Cep Telefonu *</label>
+              <input id="c-phone" class="input tabular" type="tel" inputmode="numeric" required maxlength="14" autocomplete="tel" placeholder="05XX-XXX-XX-XX" />
             </div>
           </div>
 
@@ -863,16 +919,10 @@ async function renderBooking(slug, reloadBusy = true) {
             const inputMode = type === 'number' ? 'numeric' : 'text';
             const minAttr = f.minLength ? `minlength="${Number(f.minLength)}"` : '';
             const maxAttr = f.maxLength ? `maxlength="${Number(f.maxLength)}"` : 'maxlength="120"';
-            const hintParts = [];
-            if (type === 'number') hintParts.push('Sadece sayı');
-            if (type === 'letters') hintParts.push('Sadece yazı');
-            if (f.minLength) hintParts.push(`en az ${f.minLength}`);
-            if (f.maxLength) hintParts.push(`en fazla ${f.maxLength}`);
             return `
             <div class="form-group">
               <label for="extra-${f.key}">
                 ${escapeHtml(f.label)} ${f.required ? '*' : ''}
-                ${hintParts.length ? `<span class="muted small" style="font-weight:500;margin-left:6px;">(${escapeHtml(hintParts.join(' · '))})</span>` : ''}
               </label>
               <input
                 id="extra-${f.key}"
@@ -892,29 +942,32 @@ async function renderBooking(slug, reloadBusy = true) {
           }).join('')}
 
           <div class="form-group">
-            <label for="c-note">Ek Not / Şikayet (Opsiyonel)</label>
+            <label for="c-note">Not (isteğe bağlı)</label>
             <textarea id="c-note" class="textarea" rows="2" maxlength="300" placeholder="Varsa eklemek istediğiniz not..."></textarea>
-          </div>
-
-          <div class="sticky-bar">
-            <div>
-              <div style="font-size:12px;color:#a1a1aa;">
-                ${selectedServices.length ? `${selectedServices.length} işlem · ${formatDuration(totalDuration)}` : 'Henüz işlem seçilmedi'}
-              </div>
-              <div class="tabular" style="font-size:16px;font-weight:800;">
-                ${business.showPrices !== false && totalPrice > 0 ? formatPrice(totalPrice) : (state.booking.selectedTime ? `${state.booking.selectedTime}` : 'Saat seçin')}
-              </div>
-            </div>
-            <button type="submit" id="btn-submit-booking" class="btn btn-white btn-lg" ${(!selectedServices.length || !state.booking.selectedTime) ? 'disabled' : ''}>
-              Randevuyu Onayla ${icon('check', 16)}
-            </button>
           </div>
         </form>
       </section>
+
+      <div class="sticky-bar">
+        <div class="sticky-info">
+          <div class="sticky-sub">${selectedServices.length ? `${selectedServices.length} işlem · ${formatDuration(totalDuration)}` : 'Randevu özeti'}</div>
+          <div class="sticky-main tabular">${[business.showPrices !== false && totalPrice > 0 ? formatPrice(totalPrice) : '', state.booking.selectedTime ? `${formatTurkishDate(state.booking.selectedDate).split(' ').slice(0, 2).join(' ')} ${state.booking.selectedTime}` : ''].filter(Boolean).join(' · ') || 'Henüz seçim yok'}</div>
+        </div>
+        <button type="submit" form="booking-form" id="btn-submit-booking" class="btn btn-white" ${nextStep ? 'disabled' : ''}>
+          ${nextStep || `Onaya Gönder ${icon('check', 16)}`}
+        </button>
+      </div>
+      <p class="powered-by"><a href="#/">RandevuPro</a> ile hazırlandı</p>
     </main>
   `;
 
+  restoreInputs();
+  document.getElementById('btn-retry-slots')?.addEventListener('click', () => renderBooking(slug, true));
+
   appEl.querySelectorAll('[data-service-id]').forEach(el => {
+    el.addEventListener('keydown', e => {
+      if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); el.click(); }
+    });
     el.addEventListener('click', () => {
       const id = el.dataset.serviceId;
       const idx = state.booking.selectedServiceIds.indexOf(id);
@@ -947,7 +1000,7 @@ async function renderBooking(slug, reloadBusy = true) {
     });
   });
 
-  // Ad Soyad (yalnızca harf + BÜYÜK HARF) & Telefon (0532-941-61-19) kısıtlaması
+  // Ad Soyad (yalnızca harf + BÜYÜK HARF) & Telefon kısıtlaması
   bindNameAndPhoneInputs(document.getElementById('c-name'), document.getElementById('c-phone'));
 
   // Müşteri özel alanlarında canlı tip kısıtlaması (Sadece Sayı / Sadece Yazı)
@@ -976,7 +1029,7 @@ async function renderBooking(slug, reloadBusy = true) {
     const cleanPhone = formatTRPhoneInput(document.getElementById('c-phone').value);
     if (cleanName.length < 2) return showToast('Lütfen geçerli bir Ad Soyad girin.', 'error');
     if (cleanPhone.replace(/\D/g, '').length !== 11) {
-      return showToast('Lütfen 11 haneli cep telefonu girin (Örn: 0532-941-61-19).', 'error');
+      return showToast('Lütfen 11 haneli cep telefonu girin.', 'error');
     }
 
     const submitBtn = document.getElementById('btn-submit-booking');
@@ -997,14 +1050,14 @@ async function renderBooking(slug, reloadBusy = true) {
     const newApt = {
       id: 'apt-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5),
       bookingCode: code,
-      customerNotifyTopic: `randevupro-m-${code.toLowerCase()}`,
+      customerNotifyTopic: `randevupro-m-${randomToken()}`,
       businessId: business.id,
       customerName: cleanName,
       customerPhone: cleanPhone,
       date: state.booking.selectedDate,
       time: state.booking.selectedTime,
       staff: state.booking.selectedStaff,
-      services: selectedServices.map(s => ({ id: s.id, name: s.name, duration: s.duration, price: s.price })),
+      services: selectedServices.map(s => ({ id: s.id, name: s.name, duration: serviceSlotMinutes(s), price: s.price })),
       totalDuration,
       totalPrice,
       extra,
@@ -1014,23 +1067,11 @@ async function renderBooking(slug, reloadBusy = true) {
     };
 
     try {
-      await createBooking(business, newApt);
+      const saved = await createBooking(business, newApt);
       state.lastBookingAt = Date.now();
       state.localAppointments = await loadAllLocalAppointments();
-      state.booking.confirmedApt = newApt;
-      // 1) İşletmeye 0 TL anlık telefon push bildirimi (ntfy.sh)
-      if (business.notifyTopic) {
-        const srvText = newApt.services.map(s => s.name).join(', ');
-        sendNtfyPush(
-          business.notifyTopic,
-          `Yeni Randevu - ${business.name}`,
-          `${newApt.customerName} (${newApt.customerPhone})\n${formatTurkishDate(newApt.date)} · ${newApt.time}\nIslem: ${srvText}\nKod: ${newApt.bookingCode}`
-        );
-      }
-      // 2) İşletmeye hazır WhatsApp mesajını aç
-      const wpUrl = buildCustomerBookingWhatsApp(business, newApt);
-      openWhatsAppSafe(wpUrl);
-      showToast('Randevu alındı — işletmeye bildirim ve WhatsApp gönderiliyor!');
+      state.booking.confirmedApt = { ...newApt, ...(saved || {}) };
+      window.scrollTo({ top: 0, behavior: 'instant' });
       renderBooking(slug, false);
     } catch (err) {
       showToast(err.message || 'Randevu kaydedilemedi', 'error');
@@ -1039,7 +1080,7 @@ async function renderBooking(slug, reloadBusy = true) {
         await renderBooking(slug, true);
       } else {
         submitBtn.disabled = false;
-        submitBtn.innerHTML = `Randevuyu Onayla ${icon('check', 16)}`;
+        submitBtn.innerHTML = `Onaya Gönder ${icon('check', 16)}`;
       }
     }
   });
@@ -1048,7 +1089,6 @@ async function renderBooking(slug, reloadBusy = true) {
 function renderBookingSuccess(business, sector, apt) {
   const br = getBranding(business, sector);
   const wpUrl = buildCustomerBookingWhatsApp(business, apt);
-  const navLinks = buildNavigationLinks(business);
   appEl.innerHTML = `
     <div class="biz-hero ${br.banner ? 'has-banner' : ''}" ${br.banner ? `style="background-image:url('${escapeHtml(br.banner)}');"` : ''}>
       <div class="biz-hero-inner">
@@ -1065,11 +1105,11 @@ function renderBookingSuccess(business, sector, apt) {
     <main class="container-narrow">
       <div class="card success-box">
         <div class="success-icon">${icon('checkCircle', 28)}</div>
-        <h2 style="margin:0 0 8px;letter-spacing:-0.02em;">Randevunuz Alındı</h2>
+        <h2 style="margin:0 0 8px;letter-spacing:-0.02em;">Randevu Talebiniz Alındı</h2>
         <div class="tabular" style="display:inline-block;background:var(--stone-100);color:var(--text);border:1px solid var(--border);font-weight:800;font-size:14px;padding:5px 14px;border-radius:999px;margin-bottom:10px;">
-          Takip Kodu: ${escapeHtml(apt.bookingCode || '-')}
+          Randevu Kodu: ${escapeHtml(apt.bookingCode || '-')}
         </div>
-        <p class="muted small" style="margin:0;">Aşağıdaki butondan tek tıkla WhatsApp üzerinden işletmeye bildirebilirsiniz.</p>
+        <p class="muted small" style="margin:0;">Saatiniz ayrıldı. İşletme onayladığında randevunuz kesinleşir. Daha hızlı dönüş için WhatsApp'tan haber verin.</p>
 
         <div class="summary-table">
           <div class="summary-row"><span>Müşteri</span><span>${escapeHtml(apt.customerName)}</span></div>
@@ -1078,18 +1118,14 @@ function renderBookingSuccess(business, sector, apt) {
           ${apt.staff ? `<div class="summary-row"><span>${escapeHtml(sector.staffLabel)}</span><span>${escapeHtml(apt.staff)}</span></div>` : ''}
           ${apt.extra?.plate ? `<div class="summary-row"><span>Plaka</span><span class="tabular">${escapeHtml(apt.extra.plate)}</span></div>` : ''}
           ${apt.extra?.vehicle ? `<div class="summary-row"><span>Araç</span><span>${escapeHtml(apt.extra.vehicle)}</span></div>` : ''}
-          ${business.showPrices !== false ? `<div class="summary-row"><span>Tahmini Tutar</span><span class="tabular">${formatPrice(apt.totalPrice)} (${formatDuration(apt.totalDuration)})</span></div>` : ''}
+          ${business.showPrices !== false && apt.totalPrice > 0 ? `<div class="summary-row"><span>Tahmini Tutar</span><span class="tabular">${formatPrice(apt.totalPrice)} (${formatDuration(apt.totalDuration)})</span></div>` : ''}
         </div>
 
         <div style="display:flex;flex-direction:column;gap:10px;">
           <a href="${wpUrl}" target="_blank" class="btn btn-whatsapp btn-lg btn-block">${icon('message', 17)} WhatsApp'tan İşletmeye Gönder</a>
-          <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;">
-            <a href="${navLinks.google}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">${icon('mapPin', 13)} Google</a>
-            <a href="${navLinks.yandex}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">${icon('mapPin', 13)} Yandex</a>
-            <a href="${navLinks.apple}" target="_blank" rel="noopener" class="btn btn-secondary btn-sm">${icon('mapPin', 13)} Apple</a>
-          </div>
+          <a href="${escapeHtml(directionsUrl(business))}" target="_blank" rel="noopener" class="btn btn-secondary btn-block">${icon('mapPin', 15)} Yol Tarifi Al</a>
           <button type="button" id="btn-ics" class="btn btn-secondary btn-block">${icon('calendar', 16)} Telefon Takvimine Ekle (.ics)</button>
-          ${apt.customerNotifyTopic ? `<a href="https://ntfy.sh/${encodeURIComponent(apt.customerNotifyTopic)}" target="_blank" rel="noopener" class="btn btn-secondary btn-block">${icon('zap', 15)} Anlık Durum Bildirimlerini Aç (Canlı Takip)</a>` : ''}
+          ${apt.customerNotifyTopic ? `<a href="https://ntfy.sh/${encodeURIComponent(apt.customerNotifyTopic)}" target="_blank" rel="noopener" class="btn btn-secondary btn-block">${icon('zap', 15)} Onay Bildirimini Aç</a>` : ''}
           <button type="button" id="btn-new-booking" class="btn btn-outline btn-block">Yeni Randevu Oluştur</button>
         </div>
       </div>
@@ -1108,6 +1144,8 @@ function renderBookingSuccess(business, sector, apt) {
 // ==========================================
 // 3. ESNAF YÖNETİM PANELİ (#/panel/<slug>)
 // ==========================================
+const isPinError = err => ['PIN_BAD', 'PIN_LOCKED', '401', '429'].includes(err.code) || /PIN/.test(err.message || '');
+
 async function renderPanel(slug) {
   const business = state.businesses.find(b => b.slug === slug);
   if (!business) {
@@ -1120,7 +1158,16 @@ async function renderPanel(slug) {
   const br = getBranding(business, sector);
   setTheme(br.accentColor, br.accentColor, sector.bgTint);
 
-  const activePin = state.panelPins.get(business.id);
+  const pinKey = `randevupro_panel_${business.id}`;
+  const forgetPin = message => {
+    state.panelPins.delete(business.id);
+    sessionStorage.removeItem(pinKey);
+    if (message) showToast(message, 'error');
+    if (parseRoute().slug === slug) render();
+  };
+  // PIN yalnız bu sekme açık kaldığı sürece hatırlanır; sayfa yenilenince yeniden sorulmaz
+  const activePin = state.panelPins.get(business.id) || sessionStorage.getItem(pinKey);
+  if (activePin) state.panelPins.set(business.id, activePin);
   if (!activePin) {
     appEl.innerHTML = `
       <header class="topbar">
@@ -1150,6 +1197,7 @@ async function renderPanel(slug) {
       try {
         const apts = await loadPanelAppointments(business.id, enteredPin);
         state.panelPins.set(business.id, enteredPin);
+        sessionStorage.setItem(pinKey, enteredPin);
         state.panelAppointments.set(business.id, apts);
         renderPanel(slug);
       } catch (err) {
@@ -1162,7 +1210,11 @@ async function renderPanel(slug) {
   try {
     const freshApts = await loadPanelAppointments(business.id, activePin);
     state.panelAppointments.set(business.id, freshApts);
-  } catch {}
+  } catch (err) {
+    if (isPinError(err)) return forgetPin(err.message);
+    showToast('Randevular yenilenemedi, son bilinen liste gösteriliyor.', 'error');
+  }
+  if (parseRoute().slug !== slug) return;
 
   const bizApts = (state.panelAppointments.get(business.id) || [])
     .slice()
@@ -1173,7 +1225,7 @@ async function renderPanel(slug) {
   const pendingCount = bizApts.filter(a => a.status === 'pending').length;
   const noShowCount = bizApts.filter(a => a.status === 'no_show').length;
   const completedRevenue = bizApts
-    .filter(a => a.status === 'completed')
+    .filter(a => a.status === 'completed' && a.date.slice(0, 7) === today.slice(0, 7))
     .reduce((sum, a) => sum + (Number(a.totalPrice) || 0), 0);
 
   appEl.innerHTML = `
@@ -1183,7 +1235,7 @@ async function renderPanel(slug) {
           <span class="logo-badge" style="background:${sector.color};">${sectorIcon(business.sector, 16)}</span>
           <span>${escapeHtml(business.name)}</span>
         </a>
-        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div style="display:flex;align-items:center;gap:8px;">
           <div class="bell-wrap">
             <button type="button" id="panel-bell-btn" class="bell-btn ${pendingCount > 0 ? 'has-pending' : ''}" title="Bildirimler ve Zil Sesi">
               ${icon('bell', 17)}
@@ -1215,8 +1267,9 @@ async function renderPanel(slug) {
               </div>
             ` : ''}
           </div>
-          <a href="#/b/${encodeURIComponent(business.slug)}" class="btn btn-secondary btn-sm">Müşteri Linki</a>
-          <button type="button" id="btn-copy-link" class="btn btn-dark btn-sm">${icon('copy', 14)} Kopyala</button>
+          <a href="#/b/${encodeURIComponent(business.slug)}" class="btn btn-secondary btn-sm hide-mobile">Müşteri Sayfası</a>
+          <button type="button" id="btn-copy-link" class="btn btn-dark btn-sm" title="Müşteri linkini kopyala">${icon('copy', 14)} Link</button>
+          <button type="button" id="btn-panel-logout" class="btn btn-secondary btn-sm">Çıkış</button>
         </div>
       </div>
     </header>
@@ -1232,11 +1285,11 @@ async function renderPanel(slug) {
           <div class="stat-value" style="color:#d97706;">${pendingCount}</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">Gelmedi (No-Show)</div>
+          <div class="stat-label">Gelmeyen</div>
           <div class="stat-value" style="color:#b91c1c;">${noShowCount}</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">Tamamlanan Ciro</div>
+          <div class="stat-label">Bu Ayki Ciro</div>
           <div class="stat-value" style="color:#059669;">${formatPrice(completedRevenue)}</div>
         </div>
       </div>
@@ -1256,6 +1309,8 @@ async function renderPanel(slug) {
   document.getElementById('btn-copy-link').addEventListener('click', () => {
     copyText(getBookingUrl(business.slug), 'Müşteri randevu linki kopyalandı!');
   });
+
+  document.getElementById('btn-panel-logout').addEventListener('click', () => forgetPin());
 
   document.getElementById('panel-bell-btn')?.addEventListener('click', () => {
     state.panelBellOpen = !state.panelBellOpen;
@@ -1321,9 +1376,12 @@ async function renderPanel(slug) {
         const bellEl = document.getElementById('panel-bell-btn');
         if (bellEl) bellEl.classList.add('ringing');
         showToast(`Yeni randevu geldi: ${first.customerName}!`);
-        if (state.panelTab === 'appointments') renderPanel(slug);
+        // Esnaf saat değiştirme formunu doldururken ekranı yenileme
+        if (state.panelTab === 'appointments' && !state.rescheduleAptId) renderPanel(slug);
       }
-    } catch {}
+    } catch (err) {
+      if (isPinError(err)) forgetPin(err.message);
+    }
   }, 20000);
 
   appEl.querySelectorAll('[data-ptab]').forEach(btn => {
@@ -1335,7 +1393,7 @@ async function renderPanel(slug) {
 
   const contentEl = document.getElementById('panel-content');
   if (state.panelTab === 'appointments') renderPanelAppointments(contentEl, business, sector, bizApts, activePin);
-  else if (state.panelTab === 'quickadd') renderPanelQuickAdd(contentEl, business, sector);
+  else if (state.panelTab === 'quickadd') renderPanelQuickAdd(contentEl, business, sector, activePin);
   else if (state.panelTab === 'form') renderPanelFormEditor(contentEl, business, sector, activePin);
   else if (state.panelTab === 'history') renderPanelHistory(contentEl, business, sector, bizApts);
   else if (state.panelTab === 'settings') renderPanelSettings(contentEl, business, sector, activePin);
@@ -1408,7 +1466,7 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
               ${a.bookingCode ? `<span class="muted small tabular" style="margin-left:8px;font-weight:700;">${escapeHtml(a.bookingCode)}</span>` : ''}
               <div style="font-weight:800;font-size:15.5px;margin-top:8px;">
                 ${escapeHtml(a.customerName)}
-                <a href="tel:${escapeHtml(a.customerPhone)}" class="muted small tabular" style="font-weight:600;margin-left:8px;">${icon('phone', 12)} ${escapeHtml(a.customerPhone)}</a>
+                <a href="tel:${escapeHtml(a.customerPhone)}" class="muted small tabular" style="font-weight:600;margin-left:8px;white-space:nowrap;display:inline-block;">${icon('phone', 12)} ${escapeHtml(a.customerPhone)}</a>
               </div>
               ${priorNoShows > 0 ? `<div class="small" style="color:#b91c1c;font-weight:700;margin-top:4px;display:inline-flex;align-items:center;gap:5px;">${icon('alert', 14)} Bu müşteri daha önce ${priorNoShows} kez randevuya gelmedi</div>` : ''}
             </div>
@@ -1434,19 +1492,26 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
           ${a.note ? `<div class="small" style="background:#fffbeb;border:1px solid #fde68a;color:#92400e;padding:8px 11px;border-radius:10px;margin-top:8px;"><strong>Not:</strong> ${escapeHtml(a.note)}</div>` : ''}
 
           <div class="apt-actions">
-            ${a.status === 'pending' ? `<button class="btn btn-dark btn-sm" data-status="${a.id}:confirmed">${icon('check', 14)} Onayla (WP)</button>` : ''}
-            ${(a.status === 'pending' || a.status === 'confirmed') ? `<button class="btn btn-secondary btn-sm" data-status="${a.id}:in_progress">${icon('wrench', 14)} İşleme Al (WP)</button>` : ''}
-            ${a.status !== 'completed' && a.status !== 'cancelled' ? `<button class="btn btn-secondary btn-sm" data-status="${a.id}:completed">${icon('checkCircle', 14)} Tamamlandı (WP)</button>` : ''}
-            ${a.status !== 'completed' && a.status !== 'cancelled' ? `<button class="btn btn-secondary btn-sm" data-open-reschedule="${a.id}">${icon('clock', 14)} Tarih/Saat Değiştir</button>` : ''}
-            <a href="${reminderUrl}" target="_blank" class="btn btn-whatsapp btn-sm">${icon('message', 14)} Hatırlat</a>
-            <a href="${readyUrl}" target="_blank" class="btn btn-outline btn-sm">${icon('zap', 14)} ${escapeHtml(getReadyActionLabel(business, sector))}</a>
-            ${a.status !== 'no_show' && a.status !== 'completed' && a.status !== 'cancelled' ? `<button class="btn btn-danger btn-sm" data-status="${a.id}:no_show">Gelmedi (WP)</button>` : ''}
-            ${a.status !== 'cancelled' ? `<button class="btn btn-danger btn-sm" data-status="${a.id}:cancelled">İptal Et (WP)</button>` : ''}
+            ${a.status === 'pending' ? `<button class="btn btn-dark" data-status="${a.id}:confirmed">${icon('check', 15)} Onayla</button>` : ''}
+            ${a.status === 'confirmed' ? `<button class="btn btn-dark" data-status="${a.id}:in_progress">${icon('wrench', 15)} İşleme Al</button>` : ''}
+            ${a.status === 'in_progress' ? `<button class="btn btn-dark" data-status="${a.id}:completed">${icon('checkCircle', 15)} Tamamlandı</button>` : ''}
+            ${a.status === 'pending' || a.status === 'confirmed' ? `<a href="${reminderUrl}" target="_blank" rel="noopener" class="btn btn-secondary">${icon('message', 15)} Hatırlat</a>` : ''}
+            ${a.status === 'in_progress' || a.status === 'completed' ? `<a href="${readyUrl}" target="_blank" rel="noopener" class="btn btn-secondary">${icon('message', 15)} ${escapeHtml(getReadyActionLabel(business, sector).replace(/\s*\(WP\)/, ''))}</a>` : ''}
+            ${a.status !== 'completed' && a.status !== 'cancelled' ? `
+              <details class="apt-more">
+                <summary class="btn btn-secondary">Diğer</summary>
+                <div class="apt-more-menu">
+                  <button class="btn btn-secondary btn-sm" data-open-reschedule="${a.id}">${icon('clock', 14)} Tarih/Saat Değiştir</button>
+                  ${a.status !== 'in_progress' ? `<button class="btn btn-secondary btn-sm" data-status="${a.id}:completed">${icon('checkCircle', 14)} Tamamlandı</button>` : ''}
+                  ${a.status !== 'no_show' ? `<button class="btn btn-danger btn-sm" data-status="${a.id}:no_show">Gelmedi</button>` : ''}
+                  <button class="btn btn-danger btn-sm" data-status="${a.id}:cancelled">İptal Et</button>
+                </div>
+              </details>` : ''}
           </div>
 
           ${state.rescheduleAptId === a.id ? `
             <form class="reschedule-form" data-reschedule-id="${a.id}" style="margin-top:12px;padding:14px;border-radius:14px;background:var(--stone-50);border:1px solid var(--border);">
-              <div class="small" style="font-weight:800;margin-bottom:8px;">Randevu Tarih / Saat Değiştir ve Müşteriye WhatsApp'tan Bildir</div>
+              <div class="small" style="font-weight:800;margin-bottom:8px;">Tarih / Saat Değiştir</div>
               <div class="form-row">
                 <div class="form-group">
                   <label>Yeni Tarih *</label>
@@ -1470,7 +1535,7 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
                 </div>
               </div>
               <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                <button type="submit" class="btn btn-whatsapp btn-sm">${icon('message', 14)} Kaydet & WhatsApp'tan Bildir</button>
+                <button type="submit" class="btn btn-dark btn-sm">Kaydet</button>
                 <button type="button" class="btn btn-secondary btn-sm" data-close-reschedule>Vazgeç</button>
               </div>
             </form>
@@ -1525,8 +1590,7 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
             `Eski: ${formatTurkishDate(oldDate)} ${oldTime}\nYeni: ${formatTurkishDate(newDate)} ${newTime}${reason ? `\nNot: ${reason}` : ''}`
           );
         }
-        openWhatsAppSafe(buildRescheduleWhatsApp(business, updated, oldDate, oldTime, reason));
-        showToast('Tarih/saat güncellendi — bildirim ve WhatsApp gönderiliyor!');
+        showWhatsAppPrompt('Tarih/saat güncellendi.', buildRescheduleWhatsApp(business, updated, oldDate, oldTime, reason));
         renderPanel(business.slug);
       } catch (err) {
         showToast(err.message || 'Güncellenemedi', 'error');
@@ -1538,7 +1602,7 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
     btn.addEventListener('click', async () => {
       const [id, newStatus] = btn.dataset.status.split(':');
       const targetApt = bizApts.find(x => x.id === id);
-      if (newStatus === 'cancelled' && !confirm('Bu randevuyu iptal edip müşteriye WhatsApp bildirimi açmak istiyor musun?')) return;
+      if (newStatus === 'cancelled' && !confirm('Bu randevu iptal edilsin mi?')) return;
       try {
         await updateAppointmentStatus(business.id, activePin, id, newStatus);
         if (targetApt) {
@@ -1546,12 +1610,11 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
             sendNtfyPush(
               targetApt.customerNotifyTopic,
               `${STATUS_META[newStatus].label} - ${business.name}`,
-              `${targetApt.customerName}, ${formatTurkishDate(targetApt.date)} ${targetApt.time} randevunuzun durumu: ${STATUS_META[newStatus].label}.`
+              `${formatTurkishDate(targetApt.date)} ${targetApt.time} randevunuzun durumu: ${STATUS_META[newStatus].label}.`
             );
           }
-          openWhatsAppSafe(buildStatusWhatsApp(business, targetApt, newStatus));
+          showWhatsAppPrompt(`${targetApt.customerName}: ${STATUS_META[newStatus].label}`, buildStatusWhatsApp(business, targetApt, newStatus));
         }
-        showToast(`${STATUS_META[newStatus].label} — bildirim ve WhatsApp gönderiliyor!`);
         renderPanel(business.slug);
       } catch (err) {
         showToast(err.message || 'Güncellenemedi', 'error');
@@ -1560,7 +1623,7 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
   });
 }
 
-function renderPanelQuickAdd(container, business, sector) {
+function renderPanelQuickAdd(container, business, sector, activePin) {
   const today = toISODate(new Date());
   const customFields = getBusinessFields(business, sector);
   const staffTitle = business.sector === 'custom' ? 'İlgili Kişi / Personel' : (sector.staffLabel || 'Personel');
@@ -1575,17 +1638,17 @@ function renderPanelQuickAdd(container, business, sector) {
         <div class="form-row">
           <div class="form-group">
             <label>Müşteri Ad Soyad *</label>
-            <input id="qa-name" class="input" required placeholder="ÖRN: MUSTAFA KAYA" style="text-transform:uppercase;" />
+            <input id="qa-name" class="input" required placeholder="Ad Soyad" style="text-transform:uppercase;" />
           </div>
           <div class="form-group">
             <label>Telefon *</label>
-            <input id="qa-phone" class="input tabular" type="tel" inputmode="numeric" maxlength="14" required placeholder="0532-941-61-19" />
+            <input id="qa-phone" class="input tabular" type="tel" inputmode="numeric" maxlength="14" required placeholder="05XX-XXX-XX-XX" />
           </div>
         </div>
         <div class="form-row">
           <div class="form-group">
             <label>Tarih *</label>
-            <input id="qa-date" class="input" type="date" required value="${today}" />
+            <input id="qa-date" class="input" type="date" required min="${today}" value="${today}" />
           </div>
           <div class="form-group">
             <label>Saat *</label>
@@ -1614,16 +1677,10 @@ function renderPanelQuickAdd(container, business, sector) {
           const inputMode = type === 'number' ? 'numeric' : 'text';
           const minAttr = f.minLength ? `minlength="${Number(f.minLength)}"` : '';
           const maxAttr = f.maxLength ? `maxlength="${Number(f.maxLength)}"` : 'maxlength="120"';
-          const hintParts = [];
-          if (type === 'number') hintParts.push('Sadece sayı');
-          if (type === 'letters') hintParts.push('Sadece yazı');
-          if (f.minLength) hintParts.push(`en az ${f.minLength}`);
-          if (f.maxLength) hintParts.push(`en fazla ${f.maxLength}`);
           return `
           <div class="form-group">
             <label>
               ${escapeHtml(f.label)} ${f.required ? '*' : ''}
-              ${hintParts.length ? `<span class="muted small" style="font-weight:500;margin-left:6px;">(${escapeHtml(hintParts.join(' · '))})</span>` : ''}
             </label>
             <input
               id="qa-extra-${f.key}"
@@ -1670,7 +1727,7 @@ function renderPanelQuickAdd(container, business, sector) {
     const qaPhone = formatTRPhoneInput(document.getElementById('qa-phone').value);
     if (qaName.length < 2) return showToast('Lütfen geçerli bir Ad Soyad girin.', 'error');
     if (qaPhone.replace(/\D/g, '').length !== 11) {
-      return showToast('Lütfen 11 haneli telefon girin (0532-941-61-19).', 'error');
+      return showToast('Lütfen 11 haneli telefon girin.', 'error');
     }
     const srv = business.services.find(s => s.id === document.getElementById('qa-service').value) || business.services[0];
     const extra = {};
@@ -1680,7 +1737,7 @@ function renderPanelQuickAdd(container, business, sector) {
     });
 
     const newApt = {
-      id: 'apt-' + Date.now().toString(36),
+      id: 'apt-' + Date.now().toString(36) + '-' + randomToken().slice(0, 4),
       bookingCode: generateBookingCode(),
       businessId: business.id,
       customerName: qaName,
@@ -1689,7 +1746,7 @@ function renderPanelQuickAdd(container, business, sector) {
       time: document.getElementById('qa-time').value,
       staff: document.getElementById('qa-staff').value,
       services: [srv],
-      totalDuration: Number(srv.duration) || 30,
+      totalDuration: serviceSlotMinutes(srv),
       totalPrice: Number(srv.price) || 0,
       extra,
       note: document.getElementById('qa-note').value.trim(),
@@ -1697,8 +1754,14 @@ function renderPanelQuickAdd(container, business, sector) {
       createdAt: new Date().toISOString()
     };
 
+    if (new Date(`${newApt.date}T${newApt.time}`) < new Date()) return showToast('Geçmiş bir saate randevu eklenemez.', 'error');
+    const slot = generateTimeSlots({ ...business, workHours: { ...business.workHours, slotMinutes: 1 } }, newApt.date, [], 'Fark Etmez', newApt.totalDuration)
+      .find(x => x.time === newApt.time);
+    const isClosedDay = (business.workHours?.closedDays || []).includes(new Date(`${newApt.date}T12:00`).getDay());
+    if ((isClosedDay || !slot || slot.reason === 'Mola') && !confirm('Bu saat çalışma saatlerinizin dışında. Yine de eklensin mi?')) return;
+
     try {
-      await createBooking(business, newApt);
+      await createPanelBooking(business, activePin, newApt);
       state.panelTab = 'appointments';
       state.panelFilter = 'all';
       showToast('Randevu eklendi!');
@@ -1761,6 +1824,20 @@ function renderPanelHistory(container, business, sector, bizApts) {
   });
 }
 
+/** Kaydı kopya üzerinde dener; sunucu reddederse ekrandaki veri bozulmaz. */
+async function saveBusinessChange(business, pin, changes, message) {
+  try {
+    await saveBusinessSecure(pin, { ...business, ...changes });
+    await refreshBusinesses();
+    showToast(message);
+    renderPanel(business.slug);
+    return true;
+  } catch (err) {
+    showToast(err.message || 'Kaydedilemedi', 'error');
+    return false;
+  }
+}
+
 function renderPanelSettings(container, business, sector, activePin) {
   const bookingUrl = getBookingUrl(business.slug);
   const qrSvg = generateQrSvg(bookingUrl, 200, '#09090b');
@@ -1804,7 +1881,10 @@ function renderPanelSettings(container, business, sector, activePin) {
               <div class="service-name">${escapeHtml(s.name)}</div>
               <div class="service-meta tabular">${escapeHtml(metaParts.join(' · ') || 'Süre ve fiyat belirtilmedi')}</div>
             </div>
-            <button type="button" class="btn btn-danger btn-sm" data-del-service="${idx}">Sil</button>
+            <div style="display:flex;gap:6px;flex-shrink:0;">
+              <button type="button" class="btn btn-secondary btn-sm" data-edit-service="${idx}">Düzenle</button>
+              <button type="button" class="btn btn-danger btn-sm" data-del-service="${idx}">Sil</button>
+            </div>
           </div>
         `;
         }).join('')}
@@ -1812,7 +1892,7 @@ function renderPanelSettings(container, business, sector, activePin) {
       <form id="add-service-form" style="border-top:1px solid var(--border);padding-top:14px;">
         <div class="form-row">
           <div class="form-group">
-            <label>Yeni İşlem Adı</label>
+            <label>İşlem Adı</label>
             <input id="ns-name" class="input" required placeholder="Örn: Ahşap Kapı / Balans Ayarı" />
           </div>
           <div class="form-group">
@@ -1840,7 +1920,7 @@ function renderPanelSettings(container, business, sector, activePin) {
             </div>
           </div>
         </div>
-        <button type="submit" class="btn btn-dark btn-sm">${icon('plus', 14)} İşlem Ekle</button>
+        <button type="submit" id="ns-submit" class="btn btn-dark btn-sm">${icon('plus', 14)} İşlem Ekle</button>
       </form>
     </div>
 
@@ -1894,8 +1974,8 @@ function renderPanelSettings(container, business, sector, activePin) {
             <input id="bs-buffer" class="input" type="number" min="0" max="60" step="5" value="${Number(business.workHours.bufferMinutes) || 0}" />
           </div>
           <div class="form-group">
-            <label>Esnaf Paneli PIN Kodu</label>
-            <input id="bs-pin" class="input" value="${escapeHtml(business.pin || activePin)}" />
+            <label>Yeni Esnaf PIN (değiştirmek için yaz)</label>
+            <input id="bs-pin" class="input" value="" placeholder="Aynı kalsın" autocomplete="off" />
           </div>
         </div>
         <div class="form-group">
@@ -1912,10 +1992,10 @@ function renderPanelSettings(container, business, sector, activePin) {
         <div class="form-group">
           <label>Anlık Telefon Push Bildirim Kanalı (Ücretsiz ntfy.sh — Opsiyonel)</label>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <input id="bs-notify-topic" class="input" style="flex:1;min-width:200px;" value="${escapeHtml(business.notifyTopic || '')}" placeholder="Örn: ${escapeHtml(generateDefaultNotifyTopic(business.slug))}" />
+            <input id="bs-notify-topic" class="input" style="flex:1;min-width:200px;" value="" placeholder="Yükleniyor..." disabled />
             <button type="button" id="bs-test-notify" class="btn btn-secondary btn-sm">${icon('zap', 14)} Test Bildirimi At</button>
           </div>
-          <div class="muted small mt-1">Esnaf telefonuna ücretsiz <strong>ntfy</strong> uygulamasını indirip bu kanal adına abone olursa, müşteri randevu aldığı saniye sesli bildirim düşer.</div>
+          <div class="muted small mt-1">Esnaf telefonuna ücretsiz <strong>ntfy</strong> uygulamasını indirip bu kanal adına abone olursa, yeni randevuda bildirim gelir. Kanal adını kimseyle paylaşmayın; boş bırakıp <strong>Test Bildirimi At</strong> derseniz tahmin edilemeyen bir ad üretilir.</div>
         </div>
         <div class="form-group">
           <label>Usta / Personeller (Virgülle ayırın)</label>
@@ -1972,37 +2052,46 @@ function renderPanelSettings(container, business, sector, activePin) {
   document.getElementById('btn-print-poster').addEventListener('click', () => openPrintablePoster(business, bookingUrl, sector));
 
   container.querySelectorAll('[data-del-service]').forEach(btn => {
-    btn.addEventListener('click', async () => {
+    btn.addEventListener('click', () => {
       const idx = Number(btn.dataset.delService);
-      business.services.splice(idx, 1);
-      await saveBusinessSecure(activePin, business);
-      await refreshBusinesses();
-      showToast('İşlem silindi');
-      renderPanel(business.slug);
+      if (!confirm(`"${business.services[idx].name}" silinsin mi?`)) return;
+      saveBusinessChange(business, activePin, { services: business.services.filter((_, i) => i !== idx) }, 'İşlem silindi');
     });
   });
 
-  document.getElementById('add-service-form').addEventListener('submit', async e => {
+  let editingIdx = null;
+  container.querySelectorAll('[data-edit-service]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      editingIdx = Number(btn.dataset.editService);
+      const srv = business.services[editingIdx];
+      const set = (id, value) => { document.getElementById(id).value = value ?? ''; };
+      set('ns-name', srv.name);
+      set('ns-cat', srv.category);
+      set('ns-dur', srv.durationValue ?? srv.duration);
+      set('ns-dur-unit', srv.durationUnit || 'min');
+      set('ns-price', srv.price);
+      set('ns-unit', srv.priceUnit);
+      document.getElementById('ns-submit').textContent = 'Değişikliği Kaydet';
+      document.getElementById('ns-name').focus();
+    });
+  });
+
+  document.getElementById('add-service-form').addEventListener('submit', e => {
     e.preventDefault();
     const durRaw = document.getElementById('ns-dur').value.trim();
-    const durUnit = document.getElementById('ns-dur-unit').value;
     const priceRaw = document.getElementById('ns-price').value.trim();
-    const priceUnit = document.getElementById('ns-unit').value.trim();
-    const newSrv = {
-      id: 'srv-' + Date.now().toString(36),
+    const srv = {
+      id: editingIdx === null ? 'srv-' + Date.now().toString(36) : business.services[editingIdx].id,
       name: document.getElementById('ns-name').value.trim(),
       category: document.getElementById('ns-cat').value.trim(),
       durationValue: durRaw === '' ? '' : Number(durRaw),
-      durationUnit: durUnit,
+      durationUnit: document.getElementById('ns-dur-unit').value,
       price: priceRaw === '' ? '' : Number(priceRaw),
-      priceUnit
+      priceUnit: document.getElementById('ns-unit').value.trim()
     };
-    newSrv.duration = serviceSlotMinutes(newSrv);
-    business.services.push(newSrv);
-    await saveBusinessSecure(activePin, business);
-    await refreshBusinesses();
-    showToast('Yeni işlem eklendi!');
-    renderPanel(business.slug);
+    srv.duration = serviceSlotMinutes(srv);
+    const services = editingIdx === null ? [...business.services, srv] : business.services.map((s, i) => (i === editingIdx ? srv : s));
+    saveBusinessChange(business, activePin, { services }, editingIdx === null ? 'Yeni işlem eklendi' : 'İşlem güncellendi');
   });
 
   const bsGpsBtn = document.getElementById('bs-gps-btn');
@@ -2023,10 +2112,19 @@ function renderPanelSettings(container, business, sector, activePin) {
     });
   }
 
+  const topicInput = document.getElementById('bs-notify-topic');
+  loadPanelPrivate(business, activePin).then(info => {
+    topicInput.value = info.notifyTopic;
+    topicInput.placeholder = 'Kapalı';
+    topicInput.disabled = Boolean(info.outdated);
+    if (info.outdated) topicInput.placeholder = 'Önce veritabanı güncellemesi gerekiyor';
+  }).catch(() => { topicInput.placeholder = 'Yüklenemedi'; });
+
   const bsTestNotifyBtn = document.getElementById('bs-test-notify');
   if (bsTestNotifyBtn) {
     bsTestNotifyBtn.addEventListener('click', async () => {
       const topicEl = document.getElementById('bs-notify-topic');
+      if (topicEl.disabled) return showToast('Bildirim kanalı şu anda kullanılamıyor.', 'error');
       let topic = topicEl.value.trim();
       if (!topic) {
         topic = generateDefaultNotifyTopic(business.slug);
@@ -2039,29 +2137,38 @@ function renderPanelSettings(container, business, sector, activePin) {
 
   document.getElementById('biz-settings-form').addEventListener('submit', async e => {
     e.preventDefault();
-    business.name = document.getElementById('bs-name').value.trim();
-    business.phone = document.getElementById('bs-phone').value.trim();
-    business.address = document.getElementById('bs-address').value.trim();
-    business.notifyTopic = document.getElementById('bs-notify-topic')?.value.trim() || '';
-    const parsedLoc = parseCoords(document.getElementById('bs-location').value);
-    business.location = parsedLoc || null;
-    if (parsedLoc) {
-      business.mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${parsedLoc.lat},${parsedLoc.lng}`;
-    }
-    business.workHours.start = document.getElementById('bs-start').value;
-    business.workHours.end = document.getElementById('bs-end').value;
-    business.workHours.breakStart = document.getElementById('bs-bstart').value || '';
-    business.workHours.breakEnd = document.getElementById('bs-bend').value || '';
-    business.workHours.bufferMinutes = Number(document.getElementById('bs-buffer').value) || 0;
-    business.workHours.closedDays = Array.from(container.querySelectorAll('.closed-day-cb:checked')).map(cb => Number(cb.value));
-    business.staff = document.getElementById('bs-staff').value.split(',').map(s => s.trim()).filter(Boolean);
-    const newPin = document.getElementById('bs-pin').value.trim() || '1234';
-    business.pin = newPin;
-    business.showPrices = document.getElementById('bs-show-prices').checked;
-
+    const val = id => document.getElementById(id).value.trim();
+    const newPin = val('bs-pin');
+    if (newPin && newPin.length < 4) return showToast('PIN en az 4 karakter olmalı.', 'error');
+    if (val('bs-end') <= val('bs-start')) return showToast('Kapanış saati açılıştan sonra olmalı.', 'error');
+    if (Boolean(val('bs-bstart')) !== Boolean(val('bs-bend'))) return showToast('Molanın başlangıç ve bitişini birlikte girin.', 'error');
+    const parsedLoc = parseCoords(val('bs-location'));
+    const changes = {
+      name: val('bs-name'),
+      phone: val('bs-phone'),
+      address: val('bs-address'),
+      location: parsedLoc || null,
+      workHours: {
+        ...business.workHours,
+        start: val('bs-start'),
+        end: val('bs-end'),
+        breakStart: val('bs-bstart'),
+        breakEnd: val('bs-bend'),
+        bufferMinutes: Number(val('bs-buffer')) || 0,
+        closedDays: Array.from(container.querySelectorAll('.closed-day-cb:checked')).map(cb => Number(cb.value))
+      },
+      staff: val('bs-staff').split(',').map(s => s.trim()).filter(Boolean),
+      showPrices: document.getElementById('bs-show-prices').checked
+    };
+    if (parsedLoc) changes.mapsUrl = `https://www.google.com/maps/dir/?api=1&destination=${parsedLoc.lat},${parsedLoc.lng}`;
+    if (!topicInput.disabled) changes.notifyTopic = topicInput.value.trim(); // yüklenemediyse sunucudaki korunur
+    if (newPin) changes.pin = newPin;
     try {
-      await saveBusinessSecure(activePin, business);
-      state.panelPins.set(business.id, newPin);
+      await saveBusinessSecure(activePin, { ...business, ...changes });
+      if (newPin) {
+        state.panelPins.set(business.id, newPin);
+        sessionStorage.setItem(`randevupro_panel_${business.id}`, newPin);
+      }
       await refreshBusinesses();
       showToast('İşletme ayarları kaydedildi!');
       renderPanel(business.slug);
@@ -2098,14 +2205,18 @@ function renderAdmin() {
         </div>
       </main>
     `;
-    document.getElementById('admin-pin-form').addEventListener('submit', e => {
+    document.getElementById('admin-pin-form').addEventListener('submit', async e => {
       e.preventDefault();
       const val = document.getElementById('admin-pin-input').value.trim();
-      if (state.mode === 'cloud' ? val.length >= 4 : val === getAdminPin()) {
+      const btn = e.target.querySelector('button');
+      btn.disabled = true;
+      try {
+        await verifyAdminPin(val, state.businesses);
         state.adminPinSession = val;
-        renderAdmin();
-      } else {
-        showToast('Hatalı yönetici PIN kodu', 'error');
+        if (parseRoute().view === 'admin') renderAdmin();
+      } catch (err) {
+        showToast(isPinError(err) ? err.message : 'PIN doğrulanamadı, bağlantınızı kontrol edin.', 'error');
+        btn.disabled = false;
       }
     });
     return;
@@ -2133,8 +2244,8 @@ function renderAdmin() {
           <div class="stat-value" style="color:#059669;">${activeCount}</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">Güvenlik Modu</div>
-          <div class="stat-value" style="font-size:17px;margin-top:8px;">${isCloudEnabled() ? 'Supabase RLS + GiST' : 'Yerel Demo'}</div>
+          <div class="stat-label">Veri Modu</div>
+          <div class="stat-value" style="font-size:17px;margin-top:8px;">${isCloudEnabled() ? 'Canlı' : 'Yerel Demo'}</div>
         </div>
       </div>
 
@@ -2238,6 +2349,7 @@ function renderAdmin() {
     const restoreTwoBtn = content.querySelector('#btn-restore-two-samples');
     if (restoreTwoBtn) {
       restoreTwoBtn.addEventListener('click', async () => {
+        if (!confirm('Bu iki örnek işletmenin ayarları ilk hâline döner. Devam edilsin mi?')) return;
         try {
           await restoreTwoSampleBusinesses(state.adminPinSession);
           await refreshBusinesses();
@@ -2271,11 +2383,11 @@ function renderAdmin() {
       btn.addEventListener('click', async () => {
         const b = state.businesses.find(x => x.id === btn.dataset.toggleActive);
         if (!b) return;
-        b.active = b.active === false ? true : false;
+        const active = b.active === false;
         try {
-          await saveBusinessSecure(state.adminPinSession, b);
+          await saveBusinessSecure(state.adminPinSession, { ...b, active });
           await refreshBusinesses();
-          showToast(b.active ? 'İşletme aktifleştirildi' : 'İşletme pasife alındı');
+          showToast(active ? 'İşletme aktifleştirildi' : 'İşletme pasife alındı');
           renderAdmin();
         } catch (err) {
           showToast(err.message || 'Yetkisiz işlem', 'error');
@@ -2330,7 +2442,7 @@ function renderAdmin() {
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="submit" class="btn btn-dark">${icon('cloud', 15)} Bulut Bağlantısını Kaydet</button>
-            ${isCloudEnabled() ? `<button type="button" id="btn-disconnect-cloud" class="btn btn-danger">Yerel Moda Dön</button>` : ''}
+            <button type="button" id="btn-toggle-mode" class="btn btn-secondary">${isCloudEnabled() ? 'Bu Cihazda Demo Moduna Geç' : 'Canlı Veriye Dön'}</button>
           </div>
         </form>
       </div>
@@ -2339,10 +2451,10 @@ function renderAdmin() {
         <h3 style="margin:0 0 10px;font-size:16px;font-weight:800;">Yönetici PIN & Yedekleme</h3>
         <div style="display:flex;flex-wrap:wrap;gap:8px;">
           <button type="button" id="btn-export-json" class="btn btn-secondary">${icon('download', 15)} JSON Yedek İndir</button>
-          <button type="button" id="btn-reset-demo" class="btn btn-danger">Demo Verilerini Sıfırla</button>
+          ${isCloudEnabled() ? '' : '<button type="button" id="btn-reset-demo" class="btn btn-danger">Demo Verilerini Sıfırla</button>'}
         </div>
         <form id="change-admin-pin" class="mt-2" style="display:flex;gap:8px;max-width:360px;">
-          <input id="new-admin-pin" class="input" placeholder="Yeni Yerel Yönetici PIN (min 4 hane)" />
+          <input id="new-admin-pin" class="input" type="password" autocomplete="new-password" placeholder="Yeni Yönetici PIN (en az 6 hane)" />
           <button type="submit" class="btn btn-dark btn-sm">Güncelle</button>
         </form>
       </div>
@@ -2356,40 +2468,54 @@ function renderAdmin() {
       renderAdmin();
     });
 
-    const discBtn = document.getElementById('btn-disconnect-cloud');
-    if (discBtn) {
-      discBtn.addEventListener('click', async () => {
-        saveCloudConfig('', '');
-        await refreshBusinesses();
-        showToast('Yerel moda geçildi');
-        renderAdmin();
-      });
-    }
+    document.getElementById('btn-toggle-mode').addEventListener('click', async () => {
+      if (isCloudEnabled()) useLocalMode();
+      else saveCloudConfig('', '');
+      state.adminPinSession = null;
+      state.panelPins.clear();
+      await refreshBusinesses();
+      showToast(isCloudEnabled() ? 'Canlı veriye dönüldü' : 'Bu cihaz demo modunda');
+      renderAdmin();
+    });
 
-    document.getElementById('btn-export-json').addEventListener('click', exportBackupJSON);
-    document.getElementById('btn-reset-demo').addEventListener('click', async () => {
+    document.getElementById('btn-export-json').addEventListener('click', async () => {
+      try {
+        const data = await exportBackupJSON(state.adminPinSession);
+        showToast(`Yedek indirildi: ${data.businesses.length} işletme, ${data.appointments.length} randevu`);
+      } catch (err) {
+        showToast(err.message || 'Yedek alınamadı', 'error');
+      }
+    });
+    document.getElementById('btn-reset-demo')?.addEventListener('click', async () => {
       if (!confirm('Tüm veriler Silivri demo verileriyle sıfırlansın mı?')) return;
-      await resetDemoData(state.adminPinSession);
+      resetDemoData();
       await refreshBusinesses();
       showToast('Demo verileri sıfırlandı');
       renderAdmin();
     });
 
-    document.getElementById('change-admin-pin').addEventListener('submit', e => {
+    document.getElementById('change-admin-pin').addEventListener('submit', async e => {
       e.preventDefault();
       const val = document.getElementById('new-admin-pin').value.trim();
-      if (val.length < 4) return showToast('PIN en az 4 karakter olmalı', 'error');
-      setAdminPin(val);
-      state.adminPinSession = val;
-      showToast('Yerel yönetici PIN güncellendi!');
-      document.getElementById('new-admin-pin').value = '';
+      if (val.length < 6) return showToast('Yönetici PIN en az 6 karakter olmalı', 'error');
+      try {
+        await changeAdminPin(state.adminPinSession, val);
+        state.adminPinSession = val;
+        document.getElementById('new-admin-pin').value = '';
+        showToast('Yönetici PIN güncellendi');
+      } catch (err) {
+        showToast(err.message || 'PIN değiştirilemedi', 'error');
+      }
     });
   }
 }
 
 async function boot() {
   await refreshBusinesses();
-  window.addEventListener('hashchange', render);
+  window.addEventListener('hashchange', async () => {
+    await render();
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  });
   render();
 }
 

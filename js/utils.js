@@ -50,7 +50,7 @@ export function formatServicePrice(service) {
   if (!service) return '';
   const hasPrice = service.price !== '' && service.price !== null && service.price !== undefined && Number(service.price) > 0;
   const unit = (service.priceUnit || '').trim();
-  if (!hasPrice) return unit ? unit : '';
+  if (!hasPrice) return '';
   const base = formatPrice(service.price);
   return unit ? `${base} / ${unit}` : base;
 }
@@ -145,9 +145,30 @@ export function buildSlotTimestamps(isoDate, timeStr, durationMins, bufferMins =
 }
 
 /**
- * busyEntries: Hem tam randevu nesnelerini hem de Supabase'ten gelen anonim
- * { start_time, duration, staff } slot kayıtlarını destekler.
+ * Verilen aralıkta boş personeli bulur; yer yoksa null döner. Sunucudaki _claim_staff ile aynı kural:
+ * "Fark Etmez" boştaki gerçek personele atanır, personelsiz dükkanda tek randevu alınır.
+ * busy: { start, end, staff } (dakika, tampon süre dahil)
  */
+export function findFreeStaff(business, busy, start, end, staff = 'Fark Etmez') {
+  const all = (business.staff || []).filter(s => s !== 'Fark Etmez');
+  const hits = busy.filter(b => b.start < end && b.end > start);
+  if (!all.length) return hits.length ? null : 'Fark Etmez';
+  const busyStaff = new Set(hits.map(b => b.staff).filter(s => all.includes(s)));
+  const floating = hits.filter(b => !all.includes(b.staff)).length;
+  if (busyStaff.size + floating >= all.length) return null;
+  if (all.includes(staff)) return busyStaff.has(staff) ? null : staff;
+  return all.find(s => !busyStaff.has(s)) || null;
+}
+
+/** Tam randevuları ve sunucudan gelen anonim { start_time, duration, staff } kayıtlarını aralığa çevirir. */
+export function toBusyRanges(business, entries) {
+  const buffer = Number(business.workHours?.bufferMinutes) || 0;
+  return (entries || []).filter(a => a.status !== 'cancelled').map(a => {
+    const start = timeToMins(a.start_time || a.time);
+    return { start, end: start + (Number(a.duration || a.totalDuration) || 30) + buffer, staff: a.staff || 'Fark Etmez' };
+  });
+}
+
 export function generateTimeSlots(business, isoDate, busyEntries, selectedStaff = 'Fark Etmez', requiredDuration = 30) {
   const wh = business.workHours || {};
   const startM = timeToMins(wh.start || '09:00');
@@ -156,59 +177,19 @@ export function generateTimeSlots(business, isoDate, busyEntries, selectedStaff 
   const buffer = Number(wh.bufferMinutes) || 0;
   const breakStartM = wh.breakStart ? timeToMins(wh.breakStart) : null;
   const breakEndM = wh.breakEnd ? timeToMins(wh.breakEnd) : null;
-
   const now = new Date();
-  const isToday = isoDate === toISODate(now);
-  const nowMins = now.getHours() * 60 + now.getMinutes();
-
-  const normalizedBusy = (busyEntries || [])
-    .filter(a => {
-      if (a.status === 'cancelled') return false;
-      if (a.businessId && a.businessId !== business.id) return false;
-      if (a.date && a.date !== isoDate) return false;
-      return true;
-    })
-    .map(a => ({
-      time: a.start_time || a.time,
-      duration: Number(a.duration || a.totalDuration) || step,
-      staff: a.staff || 'Fark Etmez'
-    }));
-
-  const realStaffCount = Math.max(1, (business.staff || []).filter(s => s !== 'Fark Etmez').length);
+  const nowMins = isoDate === toISODate(now) ? now.getHours() * 60 + now.getMinutes() : -Infinity;
+  const busy = toBusyRanges(business, busyEntries);
   const slots = [];
 
-  for (let t = startM; t + Math.min(requiredDuration, step) <= endM; t += step) {
-    const label = minsToTime(t);
-    const isPast = isToday && t <= nowMins + 15;
-    const slotEnd = t + Math.max(requiredDuration, step);
-
-    // Öğle molası kontrolü (Cal.com / Easy!Appointments standardı)
-    const inBreak =
-      breakStartM !== null &&
-      breakEndM !== null &&
-      breakEndM > breakStartM &&
-      t < breakEndM &&
-      slotEnd > breakStartM;
-
-    // Mevcut randevular + işlem arası tampon (buffer) çakışma kontrolü
-    const overlapping = normalizedBusy.filter(a => {
-      const aStart = timeToMins(a.time);
-      const aEnd = aStart + a.duration + buffer;
-      const overlaps = t < aEnd && (slotEnd + buffer) > aStart;
-      if (!overlaps) return false;
-      if (selectedStaff && selectedStaff !== 'Fark Etmez') {
-        return a.staff === selectedStaff || a.staff === 'Fark Etmez';
-      }
-      return true;
-    });
-
-    const isBooked =
-      selectedStaff && selectedStaff !== 'Fark Etmez'
-        ? overlapping.length > 0
-        : overlapping.length >= realStaffCount;
-
+  // İşin tamamı kapanıştan önce bitmeli
+  for (let t = startM; t + requiredDuration <= endM; t += step) {
+    const end = t + requiredDuration;
+    const isPast = t <= nowMins + 15;
+    const inBreak = breakStartM !== null && breakEndM !== null && t < breakEndM && end > breakStartM;
+    const isBooked = !findFreeStaff(business, busy, t, end + buffer, selectedStaff);
     slots.push({
-      time: label,
+      time: minsToTime(t),
       disabled: isPast || inBreak || isBooked,
       reason: isPast ? 'Geçti' : inBreak ? 'Mola' : isBooked ? 'Dolu' : 'Müsait'
     });
@@ -311,6 +292,11 @@ export function buildNavigationLinks(business) {
   };
 }
 
+export function directionsUrl(business) {
+  const links = buildNavigationLinks(business);
+  return /iPhone|iPad|iPod/.test(navigator.userAgent) ? links.apple : links.google;
+}
+
 export function requestBrowserGPS() {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) {
@@ -410,15 +396,6 @@ export function buildRescheduleWhatsApp(business, apt, oldDate, oldTime, reason 
   return buildWhatsAppUrl(apt.customerPhone, msg);
 }
 
-export function openWhatsAppSafe(url) {
-  try {
-    const win = window.open(url, '_blank', 'noopener,noreferrer');
-    return Boolean(win);
-  } catch {
-    return false;
-  }
-}
-
 export function downloadICS(business, apt) {
   const [y, m, d] = apt.date.split('-').map(Number);
   const [hh, mm] = apt.time.split(':').map(Number);
@@ -467,9 +444,7 @@ export function setSyncStatus(state, message) {
   if (!pill || !textEl) return;
   pill.classList.remove('syncing', 'synced', 'local', 'error');
   if (state) pill.classList.add(state);
-  const now = new Date();
-  const hhmm = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  textEl.textContent = state === 'synced' || state === 'local' ? `${message} · ${hhmm}` : message;
+  textEl.textContent = message;
 }
 
 export function showToast(message, type = 'success') {
@@ -488,6 +463,25 @@ export function showToast(message, type = 'success') {
     el.classList.remove('show');
     setTimeout(() => el.remove(), 250);
   }, 3000);
+}
+
+/**
+ * Kayıttan sonra WhatsApp'ı kullanıcının kendi dokunuşuyla açan çubuk.
+ * (Kayıt beklendikten sonra açılan pencereyi telefon tarayıcıları engelliyor.)
+ */
+export function showWhatsAppPrompt(message, url) {
+  document.getElementById('wa-prompt')?.remove();
+  const el = document.createElement('div');
+  el.id = 'wa-prompt';
+  el.setAttribute('role', 'status');
+  el.innerHTML = `<span>${escapeHtml(message)}</span>
+    <a class="btn btn-whatsapp btn-sm" target="_blank" rel="noopener" href="${escapeHtml(url)}">WhatsApp'tan bildir</a>
+    <button type="button" aria-label="Kapat">×</button>`;
+  const close = () => el.remove();
+  el.querySelector('a').addEventListener('click', () => setTimeout(close, 300));
+  el.querySelector('button').addEventListener('click', close);
+  window.addEventListener('hashchange', close, { once: true });
+  document.body.appendChild(el);
 }
 
 /**

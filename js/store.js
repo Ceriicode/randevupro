@@ -1,6 +1,6 @@
 // Veri Katmanı v2: Yerel Demo Modu + Güvenli Supabase RPC Modu (KVKK + Çifte Randevu Korumalı)
 import { createSeedData } from './templates.js';
-import { buildSlotTimestamps, timeToMins, setSyncStatus } from './utils.js';
+import { buildSlotTimestamps, timeToMins, setSyncStatus, findFreeStaff, toBusyRanges } from './utils.js';
 
 const STORAGE_KEY = 'randevupro_data_v1';
 const CONFIG_KEY = 'randevupro_cloud_config_v1';
@@ -15,6 +15,7 @@ const DEFAULT_CLOUD_CONFIG = {
 export function getCloudConfig() {
   try {
     const saved = JSON.parse(localStorage.getItem(CONFIG_KEY) || 'null');
+    if (saved?.local) return { supabaseUrl: '', supabaseAnonKey: '' };
     if (saved && saved.supabaseUrl && saved.supabaseAnonKey) return saved;
   } catch {}
   return DEFAULT_CLOUD_CONFIG;
@@ -30,13 +31,18 @@ export function saveCloudConfig(supabaseUrl, supabaseAnonKey) {
   localStorage.setItem(CONFIG_KEY, JSON.stringify({ supabaseUrl: cleanUrl, supabaseAnonKey: cleanKey }));
 }
 
+/** Yalnız bu tarayıcıda demo veriye geçer; ortak buluta dönmek için saveCloudConfig('', '') */
+export function useLocalMode() {
+  localStorage.setItem(CONFIG_KEY, JSON.stringify({ local: true }));
+}
+
 export function isCloudEnabled() {
   const cfg = getCloudConfig();
   return Boolean(cfg.supabaseUrl && cfg.supabaseAnonKey);
 }
 
 export function getAdminPin() {
-  return localStorage.getItem(ADMIN_PIN_KEY) || '1453';
+  return localStorage.getItem(ADMIN_PIN_KEY) || '1234';
 }
 
 export function setAdminPin(pin) {
@@ -80,11 +86,21 @@ async function sbRpc(fnName, payload = {}) {
   try { parsed = text ? JSON.parse(text) : null; } catch { parsed = text; }
 
   if (!res.ok) {
-    const err = new Error(parsed?.message || `Sunucu hatası (${res.status})`);
-    err.code = parsed?.code || String(res.status);
+    const info = Array.isArray(parsed) ? parsed[0] : parsed;
+    const err = new Error(info?.message || (res.status === 401 ? 'Hatalı PIN kodu' : `Sunucu hatası (${res.status})`));
+    err.code = info?.code || String(res.status);
     throw err;
   }
   return parsed;
+}
+
+// supabase-v3.0.1.sql henüz çalıştırılmadıysa yeni fonksiyonlar bulunamaz
+const isMissingRpc = e => e.code === 'PGRST202' || e.code === '404';
+
+function conflictError(message) {
+  const err = new Error(message);
+  err.code = 'DOUBLE_BOOKING';
+  return err;
 }
 
 // --- PUBLIC API ---
@@ -97,8 +113,9 @@ export async function loadPublicBusinesses() {
       setSyncStatus('synced', 'Eşitlendi');
       return { businesses: Array.isArray(rows) ? rows : [], mode: 'cloud' };
     } catch (e) {
-      console.warn('Supabase RPC okuma hatası, yerel moda dönülüyor:', e);
-      setSyncStatus('error', 'Eşitleme hatası');
+      console.warn('Sunucuya ulaşılamadı:', e);
+      setSyncStatus('error', 'Bağlantı yok');
+      return { businesses: [], mode: 'error' };
     }
   }
   const local = readLocal();
@@ -108,12 +125,9 @@ export async function loadPublicBusinesses() {
 
 export async function loadBusySlots(businessId, isoDate) {
   if (isCloudEnabled()) {
-    try {
-      const rows = await sbRpc('get_busy_slots', { p_business_id: businessId, p_date: isoDate });
-      return Array.isArray(rows) ? rows : [];
-    } catch (e) {
-      console.warn('Dolu slotlar alınamadı:', e);
-    }
+    // Hata yukarı gider: dolu saatleri bilmeden boş saat gösterilmez
+    const rows = await sbRpc('get_busy_slots', { p_business_id: businessId, p_date: isoDate });
+    return Array.isArray(rows) ? rows : [];
   }
   const local = readLocal();
   return local.appointments
@@ -143,6 +157,59 @@ export async function loadAllLocalAppointments() {
   return readLocal().appointments;
 }
 
+function localFreeStaff(data, business, apt, buffer) {
+  const sameDay = data.appointments.filter(a => a.businessId === business.id && a.date === apt.date && a.id !== apt.id);
+  const start = timeToMins(apt.time);
+  return findFreeStaff(business, toBusyRanges(business, sameDay), start, start + (Number(apt.totalDuration) || 30) + buffer, apt.staff);
+}
+
+/** Esnafın telefonla aldığı randevu: PIN ister, doğrudan onaylı kaydolur. */
+export async function createPanelBooking(business, pin, appointment) {
+  if (isCloudEnabled()) {
+    try {
+      return await sbRpc('panel_create_booking', { p_business_id: business.id, p_pin: pin, p_data: appointment });
+    } catch (e) {
+      if (e.code === '23P01') throw conflictError('Bu saatte boş personel yok. Lütfen başka bir saat seçin.');
+      if (!isMissingRpc(e)) throw e;
+    }
+  }
+  return createBooking(business, appointment);
+}
+
+/** Herkese açık listede bulunmayan esnaf ayarları (bildirim kanalı) */
+export async function loadPanelPrivate(business, pin) {
+  if (!isCloudEnabled()) return { notifyTopic: business.notifyTopic || '' };
+  try {
+    return await sbRpc('panel_get_private', { p_business_id: business.id, p_pin: pin });
+  } catch (e) {
+    if (isMissingRpc(e)) return { notifyTopic: business.notifyTopic || '', outdated: true };
+    throw e;
+  }
+}
+
+/** Yönetici PIN'ini sunucuda doğrular; hatalıysa hata fırlatır. */
+export async function verifyAdminPin(pin, businesses) {
+  if (!isCloudEnabled()) {
+    if (pin !== getAdminPin()) throw new Error('Hatalı yönetici PIN kodu');
+    return;
+  }
+  try {
+    await sbRpc('admin_check', { p_pin: pin });
+  } catch (e) {
+    if (!isMissingRpc(e)) throw e;
+    if (businesses[0]) await loadPanelAppointments(businesses[0].id, pin);
+  }
+}
+
+export async function changeAdminPin(oldPin, newPin) {
+  if (!isCloudEnabled()) return setAdminPin(newPin);
+  try {
+    await sbRpc('admin_change_pin', { p_pin: oldPin, p_new_pin: newPin });
+  } catch (e) {
+    throw isMissingRpc(e) ? new Error('Önce Supabase\'te supabase-v3.0.1.sql dosyasını çalıştırın.') : e;
+  }
+}
+
 export async function createBooking(business, appointment) {
   const buffer = Number(business.workHours?.bufferMinutes) || 0;
   const { startsAt, endsAt } = buildSlotTimestamps(appointment.date, appointment.time, appointment.totalDuration, buffer);
@@ -165,35 +232,15 @@ export async function createBooking(business, appointment) {
       return res;
     } catch (e) {
       setSyncStatus('error', 'Kayıt hatası');
-      if (e.code === '23P01') {
-        const conflict = new Error('Bu saat az önce başka bir müşteri tarafından alındı. Lütfen başka bir saat seçin.');
-        conflict.code = 'DOUBLE_BOOKING';
-        throw conflict;
-      }
+      if (e.code === '23P01') throw conflictError('Bu saat dolu. Lütfen başka bir saat seçin.');
       throw e;
     }
   }
 
-  // Yerel modda da çifte randevu (double-booking) engeli
   const data = readLocal();
-  const newStart = timeToMins(appointment.time);
-  const newEnd = newStart + (Number(appointment.totalDuration) || 30) + buffer;
-  const hasConflict = data.appointments.some(a => {
-    if (a.businessId !== appointment.businessId || a.date !== appointment.date || a.status === 'cancelled') return false;
-    if (appointment.staff && appointment.staff !== 'Fark Etmez' && a.staff !== appointment.staff && a.staff !== 'Fark Etmez') {
-      return false;
-    }
-    const aStart = timeToMins(a.time);
-    const aEnd = aStart + (Number(a.totalDuration) || 30) + buffer;
-    return newStart < aEnd && newEnd > aStart;
-  });
-
-  if (hasConflict && appointment.staff && appointment.staff !== 'Fark Etmez') {
-    const conflict = new Error('Seçilen saat ve usta dolu görünüyor. Lütfen başka bir saat seçin.');
-    conflict.code = 'DOUBLE_BOOKING';
-    throw conflict;
-  }
-
+  const staff = localFreeStaff(data, business, appointment, buffer);
+  if (!staff) throw conflictError('Bu saat dolu. Lütfen başka bir saat seçin.');
+  appointment = { ...appointment, staff };
   data.appointments.push(appointment);
   writeLocal(data);
   setSyncStatus('local', 'Cihaza kaydedildi');
@@ -256,11 +303,7 @@ export async function rescheduleAppointment(business, pin, apt, newDate, newTime
       return res || updatedApt;
     } catch (e) {
       setSyncStatus('error', 'Eşitleme hatası');
-      if (e.code === '23P01') {
-        const conflict = new Error('Yeni seçilen saatte başka bir randevu var. Lütfen başka saat seçin.');
-        conflict.code = 'DOUBLE_BOOKING';
-        throw conflict;
-      }
+      if (e.code === '23P01') throw conflictError('Yeni saatte başka bir randevu var. Lütfen başka saat seçin.');
       throw e;
     }
   }
@@ -268,6 +311,9 @@ export async function rescheduleAppointment(business, pin, apt, newDate, newTime
   const data = readLocal();
   const idx = data.appointments.findIndex(a => a.id === apt.id && a.businessId === business.id);
   if (idx >= 0) {
+    const free = localFreeStaff(data, business, updatedApt, buffer);
+    if (!free) throw conflictError('Yeni saatte başka bir randevu var. Lütfen başka saat seçin.');
+    updatedApt.staff = free;
     data.appointments[idx] = updatedApt;
     writeLocal(data);
   }
@@ -289,7 +335,7 @@ export async function saveBusinessSecure(pin, business) {
   }
   const data = readLocal();
   const idx = data.businesses.findIndex(b => b.id === business.id);
-  if (idx >= 0) data.businesses[idx] = business;
+  if (idx >= 0) data.businesses[idx] = { ...data.businesses[idx], ...business };
   else data.businesses.push(business);
   writeLocal(data);
   setSyncStatus('local', 'Cihaza kaydedildi');
@@ -344,23 +390,20 @@ export async function restoreTwoSampleBusinesses(adminPin) {
   return samples;
 }
 
-export async function resetDemoData(adminPin) {
-  const seed = createSeedData();
-  writeLocal(seed);
-  if (isCloudEnabled()) {
-    for (const b of seed.businesses) await saveBusinessSecure(adminPin, b);
-    for (const a of seed.appointments) {
-      const biz = seed.businesses.find(x => x.id === a.businessId);
-      if (biz) {
-        try { await createBooking(biz, a); } catch {}
-      }
-    }
-  }
-  return seed;
+/** Yalnız yerel demo modunda kullanılır; canlı veriye dokunmaz. */
+export function resetDemoData() {
+  writeLocal(createSeedData());
 }
 
-export function exportBackupJSON() {
-  const data = readLocal();
+export async function exportBackupJSON(adminPin) {
+  let data;
+  if (isCloudEnabled()) {
+    const businesses = await sbRpc('get_public_businesses', {});
+    const lists = await Promise.all(businesses.map(b => loadPanelAppointments(b.id, adminPin)));
+    data = { exportedAt: new Date().toISOString(), businesses, appointments: lists.flat() };
+  } else {
+    data = readLocal();
+  }
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -370,4 +413,5 @@ export function exportBackupJSON() {
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+  return data;
 }

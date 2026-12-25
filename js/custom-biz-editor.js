@@ -197,7 +197,7 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
     locationText: (initialBusiness?.location?.lat && initialBusiness?.location?.lng)
       ? `${initialBusiness.location.lat}, ${initialBusiness.location.lng}`
       : '',
-    pin: initialBusiness?.pin || '1234',
+    pin: initialBusiness ? '' : String(crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000),
     active: initialBusiness ? initialBusiness.active !== false : true,
     showPrices: initialBusiness ? initialBusiness.showPrices !== false : true,
     readyLabel: initialBusiness ? getReadyActionLabel(initialBusiness, initSec) : 'Hazır / Bilgi Ver (WP)',
@@ -227,7 +227,7 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
     if (container.querySelector('#fe-name')) draft.name = val('fe-name').trim();
     if (container.querySelector('#fe-sector-name')) draft.sectorName = val('fe-sector-name').trim();
     if (container.querySelector('#fe-phone')) draft.phone = val('fe-phone').trim();
-    if (container.querySelector('#fe-pin')) draft.pin = val('fe-pin').trim() || '1234';
+    if (container.querySelector('#fe-pin')) draft.pin = val('fe-pin').trim();
     if (container.querySelector('#fe-tagline')) draft.tagline = val('fe-tagline').trim();
     if (container.querySelector('#fe-address')) draft.address = val('fe-address').trim();
     if (container.querySelector('#fe-location')) draft.locationText = val('fe-location').trim();
@@ -286,8 +286,8 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
             <input id="fe-phone" class="input" value="${escapeHtml(draft.phone)}" placeholder="0532 000 00 00" required />
           </div>
           <div class="form-group">
-            <label>Esnaf Paneli PIN Kodu *</label>
-            <input id="fe-pin" class="input" value="${escapeHtml(draft.pin)}" required />
+            <label>Esnaf Paneli PIN Kodu ${isEdit ? '(değiştirmek için yaz)' : '*'}</label>
+            <input id="fe-pin" class="input" value="${escapeHtml(draft.pin)}" placeholder="${isEdit ? 'Aynı kalsın' : 'En az 4 hane'}" autocomplete="off" />
           </div>
         </div>
         <div class="form-row">
@@ -546,6 +546,8 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
       syncTopInputs();
       if (!draft.name) return showToast('İşletme adını girmelisin.', 'error');
       if (!draft.phone) return showToast('WhatsApp telefonunu girmelisin.', 'error');
+      if (!isEdit && !draft.pin) return showToast('Esnaf paneli için bir PIN belirle.', 'error');
+      if (draft.pin && draft.pin.length < 4) return showToast('PIN en az 4 karakter olmalı.', 'error');
       if (draft.services.length === 0) return showToast('En az 1 hizmet/işlem eklemelisin.', 'error');
 
       let finalSlug = draft.slug || slugify(draft.name);
@@ -566,6 +568,7 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
           : `https://maps.google.com/?q=${encodeURIComponent(draft.name + ' ' + (draft.address || 'Silivri'))}`
       };
       delete finalBiz.locationText;
+      if (!finalBiz.pin) delete finalBiz.pin; // sunucudaki PIN korunur
 
       await onSave(finalBiz);
     });
