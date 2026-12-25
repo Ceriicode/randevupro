@@ -3,6 +3,7 @@ import { icon, sectorIcon } from './icons.js';
 import { getBranding, applyBusinessBranding, resetBodyBranding, renderBrandingEditor } from './branding-ui.js';
 import { getBusinessFields, getSectorTitle, getReadyActionLabel, buildReadyMessage, renderFullBusinessEditor, renderCustomFieldsEditor } from './custom-biz-editor.js';
 import { activatePageEffects } from './effects.js';
+import { maybePlayIntro } from './intro.js';
 import { mountMusicPlayer, destroyMusicPlayer } from './music-player.js';
 import {
   SOUND_OPTIONS,
@@ -58,14 +59,15 @@ import {
   buildStatusWhatsApp,
   buildRescheduleWhatsApp,
   buildWhatsAppUrl,
-  showWhatsAppPrompt,
+  goToWhatsApp,
+  WA_STEPS,
+  isWaStepOn,
   directionsUrl,
   bindNameAndPhoneInputs,
   formatTRNameInput,
   formatTRPhoneInput,
   parseCoords,
   requestBrowserGPS,
-  downloadICS,
   showToast
 } from './utils.js';
 import { generateQrSvg, openPrintablePoster } from './qr.js';
@@ -761,6 +763,7 @@ async function renderBooking(slug, reloadBusy = true) {
       busyError: false
     };
     isFirstLoad = true;
+    maybePlayIntro(business);
   }
 
   if (state.booking.confirmedApt) {
@@ -1050,7 +1053,6 @@ async function renderBooking(slug, reloadBusy = true) {
     const newApt = {
       id: 'apt-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 5),
       bookingCode: code,
-      customerNotifyTopic: `randevupro-m-${randomToken()}`,
       businessId: business.id,
       customerName: cleanName,
       customerPhone: cleanPhone,
@@ -1109,7 +1111,7 @@ function renderBookingSuccess(business, sector, apt) {
         <div class="tabular" style="display:inline-block;background:var(--stone-100);color:var(--text);border:1px solid var(--border);font-weight:800;font-size:14px;padding:5px 14px;border-radius:999px;margin-bottom:10px;">
           Randevu Kodu: ${escapeHtml(apt.bookingCode || '-')}
         </div>
-        <p class="muted small" style="margin:0;">Saatiniz ayrıldı. İşletme onayladığında randevunuz kesinleşir. Daha hızlı dönüş için WhatsApp'tan haber verin.</p>
+        <p class="muted small" style="margin:0;">Saatiniz ayrıldı. Randevunuzu WhatsApp'tan işletmeye gönderin; onay ve sonraki bilgiler size WhatsApp'tan yazılır.</p>
 
         <div class="summary-table">
           <div class="summary-row"><span>Müşteri</span><span>${escapeHtml(apt.customerName)}</span></div>
@@ -1124,16 +1126,13 @@ function renderBookingSuccess(business, sector, apt) {
         <div style="display:flex;flex-direction:column;gap:10px;">
           <a href="${wpUrl}" target="_blank" class="btn btn-whatsapp btn-lg btn-block">${icon('message', 17)} WhatsApp'tan İşletmeye Gönder</a>
           <a href="${escapeHtml(directionsUrl(business))}" target="_blank" rel="noopener" class="btn btn-secondary btn-block">${icon('mapPin', 15)} Yol Tarifi Al</a>
-          <button type="button" id="btn-ics" class="btn btn-secondary btn-block">${icon('calendar', 16)} Telefon Takvimine Ekle (.ics)</button>
-          ${apt.customerNotifyTopic ? `<a href="https://ntfy.sh/${encodeURIComponent(apt.customerNotifyTopic)}" target="_blank" rel="noopener" class="btn btn-secondary btn-block">${icon('zap', 15)} Onay Bildirimini Aç</a>` : ''}
-          <button type="button" id="btn-new-booking" class="btn btn-outline btn-block">Yeni Randevu Oluştur</button>
+          <button type="button" id="btn-close-booking" class="btn btn-outline btn-block">Kapat</button>
         </div>
       </div>
     </main>
   `;
 
-  document.getElementById('btn-ics').addEventListener('click', () => downloadICS(business, apt));
-  document.getElementById('btn-new-booking').addEventListener('click', () => {
+  document.getElementById('btn-close-booking').addEventListener('click', () => {
     state.booking.confirmedApt = null;
     state.booking.selectedServiceIds = [];
     state.booking.selectedTime = null;
@@ -1299,7 +1298,7 @@ async function renderPanel(slug) {
         <button class="tab-btn ${state.panelTab === 'quickadd' ? 'active' : ''}" data-ptab="quickadd">${icon('plus', 15)} Telefon Randevusu</button>
         <button class="tab-btn ${state.panelTab === 'form' ? 'active' : ''}" data-ptab="form">${icon('sparkles', 15)} Müşteri Formu</button>
         <button class="tab-btn ${state.panelTab === 'history' ? 'active' : ''}" data-ptab="history">${icon('search', 15)} Müşteri Geçmişi</button>
-        <button class="tab-btn ${state.panelTab === 'settings' ? 'active' : ''}" data-ptab="settings">${icon('settings', 15)} Hizmetler & QR</button>
+        <button class="tab-btn ${state.panelTab === 'settings' ? 'active' : ''}" data-ptab="settings">${icon('settings', 15)} Ayarlar & QR</button>
       </div>
 
       <div id="panel-content"></div>
@@ -1583,14 +1582,7 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
       try {
         const updated = await rescheduleAppointment(business, activePin, targetApt, newDate, newTime, newStaff, reason);
         state.rescheduleAptId = null;
-        if (targetApt.customerNotifyTopic) {
-          sendNtfyPush(
-            targetApt.customerNotifyTopic,
-            `Randevu Saati Degisti - ${business.name}`,
-            `Eski: ${formatTurkishDate(oldDate)} ${oldTime}\nYeni: ${formatTurkishDate(newDate)} ${newTime}${reason ? `\nNot: ${reason}` : ''}`
-          );
-        }
-        showWhatsAppPrompt('Tarih/saat güncellendi.', buildRescheduleWhatsApp(business, updated, oldDate, oldTime, reason));
+        goToWhatsApp(business, 'reschedule', 'Tarih/saat güncellendi.', buildRescheduleWhatsApp(business, updated, oldDate, oldTime, reason));
         renderPanel(business.slug);
       } catch (err) {
         showToast(err.message || 'Güncellenemedi', 'error');
@@ -1606,14 +1598,7 @@ function renderPanelAppointments(container, business, sector, bizApts, activePin
       try {
         await updateAppointmentStatus(business.id, activePin, id, newStatus);
         if (targetApt) {
-          if (targetApt.customerNotifyTopic) {
-            sendNtfyPush(
-              targetApt.customerNotifyTopic,
-              `${STATUS_META[newStatus].label} - ${business.name}`,
-              `${formatTurkishDate(targetApt.date)} ${targetApt.time} randevunuzun durumu: ${STATUS_META[newStatus].label}.`
-            );
-          }
-          showWhatsAppPrompt(`${targetApt.customerName}: ${STATUS_META[newStatus].label}`, buildStatusWhatsApp(business, targetApt, newStatus));
+          goToWhatsApp(business, newStatus, `${targetApt.customerName}: ${STATUS_META[newStatus].label}`, buildStatusWhatsApp(business, targetApt, newStatus));
         }
         renderPanel(business.slug);
       } catch (err) {
@@ -1761,10 +1746,11 @@ function renderPanelQuickAdd(container, business, sector, activePin) {
     if ((isClosedDay || !slot || slot.reason === 'Mola') && !confirm('Bu saat çalışma saatlerinizin dışında. Yine de eklensin mi?')) return;
 
     try {
-      await createPanelBooking(business, activePin, newApt);
+      const saved = await createPanelBooking(business, activePin, newApt);
       state.panelTab = 'appointments';
       state.panelFilter = 'all';
       showToast('Randevu eklendi!');
+      goToWhatsApp(business, 'confirmed', `${newApt.customerName}: randevu eklendi`, buildStatusWhatsApp(business, { ...newApt, ...(saved || {}) }, 'confirmed'));
       renderPanel(business.slug);
     } catch (err) {
       showToast(err.message || 'Eklenemedi', 'error');
@@ -1844,6 +1830,17 @@ function renderPanelSettings(container, business, sector, activePin) {
   const closedDays = business.workHours?.closedDays || [];
 
   container.innerHTML = `
+    <div class="card" id="wa-steps-card">
+      <h3 style="margin:0 0 6px;font-size:16px;font-weight:800;">WhatsApp Yönlendirmesi</h3>
+      <p class="muted small mb-2">Açık olan (1) adımda, düğmeye bastığınızda müşteriye gidecek hazır mesajla WhatsApp açılır; siz Gönder'e basarsınız. Kapalı (0) adımda yalnızca durum değişir, müşteriye bir şey gitmez.</p>
+      ${WA_STEPS.map(s => `
+        <label class="wa-step">
+          <span><strong>${s.label}</strong><span class="muted small">${s.desc}</span></span>
+          <input type="checkbox" role="switch" data-wa-step="${s.key}" ${isWaStepOn(business, s.key) ? 'checked' : ''} />
+          <span class="wa-switch" aria-hidden="true"></span>
+        </label>`).join('')}
+    </div>
+
     <div class="card">
       <h3 style="margin:0 0 6px;font-size:16px;font-weight:800;">Marka, Logo, Banner & Müşteri Sayfası Arka Planı</h3>
       <p class="muted small mb-2">Müşteri randevu ekranının logosunu, kapak fotoğrafını, arka plan temasını (Açık / Koyu Gece / Sıcak Krem / Özel Renk / Fotoğraf) ve vurgu rengini buradan değiştirin.</p>
@@ -2011,6 +2008,23 @@ function renderPanelSettings(container, business, sector, activePin) {
       </form>
     </div>
   `;
+
+  // Düğme basıldığı anda kaydedilir; açık formdaki yazılar silinmesin diye panel yeniden çizilmez
+  const waInputs = [...container.querySelectorAll('[data-wa-step]')];
+  waInputs.forEach(input => input.addEventListener('change', async () => {
+    const waSteps = Object.fromEntries(waInputs.map(x => [x.dataset.waStep, x.checked]));
+    waInputs.forEach(x => { x.disabled = true; });
+    try {
+      await saveBusinessSecure(activePin, { ...business, waSteps });
+      business.waSteps = waSteps;
+      showToast(`${WA_STEPS.find(s => s.key === input.dataset.waStep).label}: WhatsApp ${input.checked ? 'açık' : 'kapalı'}`);
+    } catch (err) {
+      input.checked = !input.checked;
+      showToast(err.message || 'Kaydedilemedi', 'error');
+    } finally {
+      waInputs.forEach(x => { x.disabled = false; });
+    }
+  }));
 
   renderBrandingEditor(document.getElementById('panel-branding-editor'), getBranding(business, sector), {
     saveLabel: 'Görünüm ve Markayı Kaydet',

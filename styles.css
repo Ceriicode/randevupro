@@ -1160,3 +1160,65 @@ body.has-bg-image .powered-by, body.has-bg-image .powered-by a { color: #fff; }
   .hero-eyebrow { font-size: 11.5px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } .reveal-ready { opacity: 1; transform: none; } }
+
+/* ---------- Dükkana giriş animasyonu (js/intro.js) ---------- */
+#shop-intro { position: fixed; inset: 0; z-index: 1000; overflow: hidden; cursor: pointer; touch-action: none; background: #171a1f; }
+#shop-intro.in-ready { background: none; }
+#shop-intro .in-world { position: absolute; inset: 0; transform-style: preserve-3d; will-change: transform; opacity: 0; }
+#shop-intro.in-ready .in-world { opacity: 1; }
+#shop-intro .in-world > div { position: absolute; }
+.in-photo { background-image: var(--photo); background-size: var(--photo-size); background-repeat: no-repeat; }
+#shop-intro .in-wall { inset: 0; }
+
+/* Kapı içeri dönerken ışığa saplanmasın: ışık kapı genişliğinden daha derinde durur */
+.in-glow { left: calc(var(--left) - var(--w)); top: calc(var(--top) - var(--h) / 2); width: calc(var(--w) * 3); height: calc(var(--h) * 2); transform: translateZ(calc(var(--w) * -1 - 60px)); background: radial-gradient(circle at 50% 46%, #fffaf0, #ffe3b0 34%, #d99a52 62%, #6b4322); }
+.move-up .in-glow { left: calc(var(--left) - 12%); top: calc(var(--top) - 12%); width: calc(var(--w) + 24%); height: calc(var(--h) + 24%); transform: translateZ(-70px); background: linear-gradient(transparent 80%, rgba(40, 32, 24, .55) 81%, rgba(120, 98, 70, .35)), radial-gradient(ellipse 34% 7% at 28% 22%, #fff, transparent), radial-gradient(ellipse 34% 7% at 72% 22%, #fff, transparent), radial-gradient(ellipse at 50% 38%, #fff3d9, #e9cd9c 38%, #a88354 68%, #4d3b28); }
+
+.in-bay { left: var(--left); top: var(--top); width: var(--w); height: var(--h); transform: translateZ(-6px); }
+.move-swing .in-bay, .move-double .in-bay { transform-style: preserve-3d; }
+.move-up .in-bay, .move-slide .in-bay, .move-curtain .in-bay { overflow: hidden; }
+.move-up .in-bay::after { content: ''; position: absolute; inset: 0 0 auto; height: 9%; background: linear-gradient(rgba(0, 0, 0, .7), transparent); }
+.in-part { position: absolute; top: 0; height: 100%; transform-origin: 0 50%; will-change: transform; }
+.in-b { transform-origin: 100% 50%; }
+.move-up .in-part { box-shadow: 0 8px 18px rgba(0, 0, 0, .5); }
+.move-slide .in-part, .move-curtain .in-part { box-shadow: 0 0 14px rgba(0, 0, 0, .45); }
+.in-shade { position: absolute; inset: 0; opacity: 0; background: linear-gradient(90deg, #000, rgba(0, 0, 0, .35)); }
+.in-b .in-shade { background: linear-gradient(270deg, #000, rgba(0, 0, 0, .35)); }
+
+.in-jamb { background: linear-gradient(90deg, #0d0f12, #2b2925); }
+.in-jamb-l, .in-jamb-r { top: var(--top); width: 34px; height: var(--h); transform-origin: 0 50%; transform: rotateY(90deg); }
+.in-jamb-l { left: var(--left); }
+.in-jamb-r { left: calc(var(--left) + var(--w)); }
+.in-jamb-t { left: var(--left); top: var(--top); width: var(--w); height: 34px; transform-origin: 50% 0; transform: rotateX(-90deg); }
+
+.in-spill { position: absolute; left: var(--left); width: var(--w); bottom: 0; opacity: 0; mix-blend-mode: soft-light; }
+.in-spill::before { content: ''; position: absolute; top: 0; bottom: 0; left: -45%; right: -45%; clip-path: polygon(23.7% 0, 76.3% 0, 100% 100%, 0 100%); background: linear-gradient(#fff3d6, rgba(255, 226, 170, .5)); }
+.move-up .in-spill::before { left: -18%; right: -18%; clip-path: polygon(13.2% 0, 86.8% 0, 100% 100%, 0 100%); }
+
+.in-sign { position: absolute; box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: calc(var(--sh) * .16); padding: 0 calc(var(--sh) * .2); }
+.in-sign span { min-width: 0; white-space: nowrap; font-weight: 800; letter-spacing: -.015em; line-height: 1.12; text-align: center; color: #f6e7cb; text-shadow: 0 -1px 0 rgba(255, 255, 255, .35), 0 2px 1px rgba(0, 0, 0, .9), 0 5px 9px rgba(0, 0, 0, .65); }
+.in-sign .in-long { white-space: normal; text-wrap: balance; }
+.in-sign img { height: 62%; aspect-ratio: 1; object-fit: contain; background: #fff; border-radius: 8%; flex-shrink: 0; box-shadow: 0 3px 8px rgba(0, 0, 0, .7); filter: brightness(.9) sepia(.12); }
+.intro-wash .in-glow { background: linear-gradient(transparent 80%, rgba(16, 32, 48, .5) 81%, rgba(70, 110, 140, .3)), radial-gradient(ellipse at 50% 34%, #f2fbff, #b9dff2 38%, #5d9cc0 70%, #234760); }
+.intro-wash .in-spill::before { background: linear-gradient(#dff4ff, rgba(150, 210, 240, .45)); }
+
+.in-hint { position: absolute; left: 0; right: 0; bottom: calc(max(2.6vh, 14px) + env(safe-area-inset-bottom)); display: none; justify-content: center; pointer-events: none; }
+.in-ready .in-hint { display: flex; }
+.in-hint span { padding: 12px 22px; border-radius: 999px; background: rgba(12, 13, 16, .78); color: #fff; font-size: 15px; font-weight: 700; box-shadow: 0 6px 20px rgba(0, 0, 0, .4); animation: in-hint 1.8s ease-in-out infinite; }
+#shop-intro:focus { outline: none; }
+#shop-intro:focus-visible .in-hint span { outline: 2px solid #fff; outline-offset: 3px; }
+@keyframes in-hint { 50% { transform: scale(1.05); } }
+
+/* WhatsApp adım düğmeleri (esnaf paneli) */
+.wa-step { display: flex; align-items: center; gap: 14px; padding: 12px 0; border-top: 1px solid var(--border); cursor: pointer; }
+.wa-step > span:first-child { flex: 1; min-width: 0; }
+.wa-step strong { display: block; font-size: 14px; }
+.wa-step input { position: absolute; opacity: 0; pointer-events: none; }
+.wa-switch { flex-shrink: 0; position: relative; width: 58px; height: 32px; border-radius: 999px; background: #a1a1aa; transition: background .18s; }
+.wa-switch::before { content: '0'; position: absolute; right: 12px; top: 0; line-height: 32px; font-size: 14px; font-weight: 800; color: #fff; }
+.wa-switch::after { content: ''; position: absolute; left: 3px; top: 3px; width: 26px; height: 26px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .3); transition: transform .18s; }
+.wa-step input:checked + .wa-switch { background: #15803d; }
+.wa-step input:checked + .wa-switch::before { content: '1'; right: auto; left: 13px; }
+.wa-step input:checked + .wa-switch::after { transform: translateX(26px); }
+.wa-step input:focus-visible + .wa-switch { outline: 2px solid var(--text); outline-offset: 2px; }
+.wa-step input:disabled + .wa-switch { opacity: .55; }

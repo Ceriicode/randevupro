@@ -1,5 +1,5 @@
 // RandevuPro PWA Service Worker v3 (Network-First, Offline Fallback)
-const CACHE_NAME = 'randevupro-v3.0.1';
+const CACHE_NAME = 'randevupro-v3.0.2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const CORE_ASSETS = [
   './js/qrcode.min.js',
   './js/icons.js',
   './js/effects.js',
+  './js/intro.js',
   './js/notify.js',
   './js/music-player.js',
   './js/branding-ui.js',

@@ -1,4 +1,4 @@
-// Yardımcı fonksiyonlar: Tarih, saat slotları (öğle molası + buffer), WhatsApp, ICS takvim, takip kodu
+// Yardımcı fonksiyonlar: Tarih, saat slotları (öğle molası + buffer), WhatsApp, takip kodu
 
 export const DAY_NAMES_SHORT = ['Paz', 'Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt'];
 export const DAY_NAMES_FULL = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
@@ -396,48 +396,6 @@ export function buildRescheduleWhatsApp(business, apt, oldDate, oldTime, reason 
   return buildWhatsAppUrl(apt.customerPhone, msg);
 }
 
-export function downloadICS(business, apt) {
-  const [y, m, d] = apt.date.split('-').map(Number);
-  const [hh, mm] = apt.time.split(':').map(Number);
-  const start = new Date(y, m - 1, d, hh, mm);
-  const end = new Date(start.getTime() + (Number(apt.totalDuration) || 30) * 60000);
-
-  const fmt = dt =>
-    dt.getFullYear() +
-    String(dt.getMonth() + 1).padStart(2, '0') +
-    String(dt.getDate()).padStart(2, '0') +
-    'T' +
-    String(dt.getHours()).padStart(2, '0') +
-    String(dt.getMinutes()).padStart(2, '0') +
-    '00';
-
-  const summary = `${business.name} - ${apt.services.map(s => s.name).join(', ')}`;
-  const ics = [
-    'BEGIN:VCALENDAR',
-    'VERSION:2.0',
-    'PRODID:-//RandevuPro//TR',
-    'BEGIN:VEVENT',
-    `UID:${apt.id}@randevupro`,
-    `DTSTART:${fmt(start)}`,
-    `DTEND:${fmt(end)}`,
-    `SUMMARY:${summary}`,
-    `LOCATION:${business.address || ''}`,
-    `DESCRIPTION:Randevu Kodu: ${apt.bookingCode || '-'} | Telefon: ${business.phone || ''}`,
-    'END:VEVENT',
-    'END:VCALENDAR'
-  ].join('\r\n');
-
-  const blob = new Blob([ics], { type: 'text/calendar;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `randevu-${apt.date}-${apt.time.replace(':', '')}.ics`;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
-
 export function setSyncStatus(state, message) {
   const pill = document.getElementById('sync-status-badge');
   const textEl = document.getElementById('sync-status-text');
@@ -463,6 +421,26 @@ export function showToast(message, type = 'success') {
     el.classList.remove('show');
     setTimeout(() => el.remove(), 250);
   }, 3000);
+}
+
+/** İşletmenin müşteriyi WhatsApp'tan bilgilendirebileceği adımlar; business.waSteps[key] === false ise kapalı. */
+export const WA_STEPS = [
+  { key: 'confirmed', label: 'Onaylandı', desc: 'Randevuyu onayladığınızda veya telefonla gelen randevuyu eklediğinizde' },
+  { key: 'in_progress', label: 'İşleme alındı / Hazırlanıyor', desc: 'İşe başladığınızda' },
+  { key: 'completed', label: 'Tamamlandı', desc: 'İş bittiğinde' },
+  { key: 'reschedule', label: 'Tarih / saat değişti', desc: 'Randevuyu başka zamana aldığınızda' },
+  { key: 'cancelled', label: 'İptal edildi', desc: 'Randevuyu iptal ettiğinizde' },
+  { key: 'no_show', label: 'Müşteri gelmedi', desc: 'Gelmedi olarak işaretlediğinizde' }
+];
+export const isWaStepOn = (business, step) => business.waSteps?.[step] !== false;
+
+/** Adım açıksa WhatsApp'ı müşteriye hazır mesajla açar; tarayıcı pencereyi engellerse tek dokunuşluk çubuk çıkar. */
+export function goToWhatsApp(business, step, message, url) {
+  document.getElementById('wa-prompt')?.remove();
+  if (!isWaStepOn(business, step)) return showToast(message);
+  const win = window.open(url, '_blank');
+  if (win) win.opener = null;
+  else showWhatsAppPrompt(message, url);
 }
 
 /**
