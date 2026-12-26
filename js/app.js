@@ -1110,7 +1110,7 @@ function renderBookingSuccess(business, sector, apt) {
       <div class="card success-box">
         <div class="success-icon">${icon('checkCircle', 28)}</div>
         <h2 style="margin:0 0 8px;letter-spacing:-0.02em;">Randevu Talebiniz Alındı</h2>
-        <div class="tabular" style="display:inline-block;background:var(--stone-100);color:var(--text);border:1px solid var(--border);font-weight:800;font-size:14px;padding:5px 14px;border-radius:999px;margin-bottom:10px;">
+        <div class="tabular" style="display:inline-block;background:var(--stone-100);color:#17181A;border:1px solid var(--border);font-weight:800;font-size:14px;padding:5px 14px;border-radius:999px;margin-bottom:10px;">
           Randevu Kodu: ${escapeHtml(apt.bookingCode || '-')}
         </div>
         <p class="muted small" style="margin:0;">Saatiniz ayrıldı. Randevunuzu WhatsApp'tan işletmeye gönderin; onay ve sonraki bilgiler size WhatsApp'tan yazılır.</p>

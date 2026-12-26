@@ -1061,6 +1061,8 @@ body.theme-dark .card, body.theme-dark .service-item, body.theme-dark .choice-ch
 }
 body.theme-dark .step-heading, body.theme-dark .service-name, body.theme-dark .service-price, body.theme-dark .form-group label, body.theme-dark .summary-row span:last-child { color: #fff; }
 body.theme-dark .step-num, body.theme-dark .choice-chip.selected, body.theme-dark .date-btn.selected { background: var(--brand); border-color: var(--brand); }
+body.theme-dark .time-btn.selected { background: var(--brand); border-color: var(--brand); color: #fff; }
+body.theme-dark .time-btn:disabled { background: transparent; color: rgba(248, 250, 252, .36); }
 body.theme-dark .btn-secondary { background: rgba(255,255,255,0.07); color: #fff; border-color: rgba(255,255,255,0.14); }
 body.has-bg-image { background-size: cover; background-position: center; background-attachment: fixed; }
 body.has-bg-image .card { background: rgba(255,255,255,0.92); backdrop-filter: blur(12px); }
