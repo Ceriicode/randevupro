@@ -201,7 +201,7 @@ async function render() {
     setTheme();
     renderHome();
   } else if (route.view === 'booking') {
-    await renderBooking(route.slug);
+    await renderBooking(route.slug, true, true);
   } else if (route.view === 'panel') {
     await renderPanel(route.slug);
   } else if (route.view === 'admin') {
@@ -718,7 +718,7 @@ function keepBookingInputs() {
   };
 }
 
-async function renderBooking(slug, reloadBusy = true) {
+async function renderBooking(slug, reloadBusy = true, entering = false) {
   const business = state.businesses.find(b => b.slug === slug);
   if (!business) {
     setTheme();
@@ -765,8 +765,8 @@ async function renderBooking(slug, reloadBusy = true) {
       busyError: false
     };
     isFirstLoad = true;
-    maybePlayIntro(business);
   }
+  if (entering) maybePlayIntro(business);
 
   if (state.booking.confirmedApt) {
     renderBookingSuccess(business, sector, state.booking.confirmedApt);

@@ -1,6 +1,6 @@
 // Dükkana giriş: müşteri dokununca gerçek çekim video oynar (kapı, kepenk, köpük, makas...).
 // Sayfa arkada zaten çizilir; videonun yeşil alanı silinir, oradan site görünür.
-import { escapeHtml, hasFeature, toISODate } from './utils.js';
+import { escapeHtml, hasFeature } from './utils.js';
 
 export const INTRO_KINDS = {
   auto: 'Otomatik (sektöre göre)', door: 'Çelik kapı', shutter: 'Dükkan kepengi', wash: 'Sabun köpüğü', barber: 'Berber makası',
@@ -32,21 +32,16 @@ export function resolveIntro(business) {
   return sectorIntro(business) || 'door';
 }
 
-/** Müşteri sayfası ilk açıldığında: günde bir kez, "hareketi azalt" açıksa hiç. ?acilis=1 her seferinde gösterir. */
+/** Müşteri dükkan sayfasına her girdiğinde; telefonda "hareketi azalt" açıksa hiç. */
 export function maybePlayIntro(business) {
   const kind = resolveIntro(business);
   if (kind === 'none' || !hasFeature(business, 'intro')) return;
-  const key = `randevupro_intro_${business.id}`;
-  const today = toISODate(new Date());
-  if (!new URLSearchParams(location.search).has('acilis')) {
-    try { if (localStorage.getItem(key) === today) return; } catch { return; }
-  }
-  playIntro(business, kind, () => { try { localStorage.setItem(key, today); } catch { /* gizli sekme */ } });
+  playIntro(business, kind);
 }
 
 const CLIPS = { door: 'celik', shutter: 'metal', wash: 'kopuk', barber: 'makas', curtain: 'kadife', dental: 'parilti', clinic: 'buzlu' };
 
-export async function playIntro(business, kind, onEnter) {
+export async function playIntro(business, kind) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || !Element.prototype.animate) return;
   document.getElementById('shop-intro')?.remove();
 
@@ -78,7 +73,7 @@ export async function playIntro(business, kind, onEnter) {
   const rebuild = () => {
     if (started || (window.innerWidth === vw && Math.abs(window.innerHeight - vh) < 120)) return;
     close();
-    playIntro(business, kind, onEnter);
+    playIntro(business, kind);
   };
   window.addEventListener('hashchange', close);
   window.addEventListener('resize', rebuild);
@@ -91,18 +86,17 @@ export async function playIntro(business, kind, onEnter) {
   el.classList.add('in-ready');
   el.focus({ preventScroll: true });
 
-  // İlk dokunuş kapıyı açar, ikincisi animasyonu atlar
+  // Tek dokunuş animasyonu baştan sona oynatır; sonraki dokunuşlar bir şey yapmaz
   const enter = () => {
-    if (started) return skip();
+    if (started) return;
     started = true;
-    onEnter?.();
     el.querySelector('.in-hint').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: 'both' });
     stage.open(close);
-    guard = setTimeout(close, 6500); // animasyon bir nedenle durursa sayfa örtülü kalmasın
+    guard = setTimeout(close, 10000); // animasyon bir nedenle durursa sayfa örtülü kalmasın
   };
   el.addEventListener('click', enter);
   el.addEventListener('keydown', e => {
-    if (e.key === 'Escape') skip();
+    if (e.key === 'Escape') { if (!started) skip(); }
     else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) enter(); }
   });
 }
@@ -153,7 +147,7 @@ function clipStage(business, kind, vw, vh, sound) {
         video.onended = video.onerror = null;
         el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, fill: 'both' }).onfinish = close;
       };
-      const slow = setTimeout(fade, 2500); // video hâlâ inmediyse bekletme
+      const slow = setTimeout(fade, 5000); // video hâlâ inmediyse daha fazla bekletme
       video.onplaying = () => {
         clearTimeout(slow);
         el.classList.add('in-open');
