@@ -4,6 +4,7 @@ import { getBranding, applyBusinessBranding, resetBodyBranding, renderBrandingEd
 import { getBusinessFields, getSectorTitle, getReadyActionLabel, buildReadyMessage, renderFullBusinessEditor, renderCustomFieldsEditor } from './custom-biz-editor.js';
 import { activatePageEffects } from './effects.js';
 import { maybePlayIntro } from './intro.js';
+import { renderFeatureSwitches, renderStyleEditor } from './site-style.js';
 import { mountMusicPlayer, destroyMusicPlayer } from './music-player.js';
 import {
   SOUND_OPTIONS,
@@ -61,6 +62,7 @@ import {
   buildWhatsAppUrl,
   goToWhatsApp,
   WA_STEPS,
+  hasFeature,
   isWaStepOn,
   directionsUrl,
   bindNameAndPhoneInputs,
@@ -734,7 +736,7 @@ async function renderBooking(slug, reloadBusy = true) {
   const sector = SECTORS[business.sector] || SECTORS.berber;
   const br = getBranding(business, sector);
   applyBusinessBranding(business, sector);
-  mountMusicPlayer(br.musicUrl, br.musicTitle || business.name);
+  mountMusicPlayer(hasFeature(business, 'music') ? br.musicUrl : '', br.musicTitle || business.name);
 
   if (business.active === false) {
     appEl.innerHTML = `
@@ -1830,6 +1832,11 @@ function renderPanelSettings(container, business, sector, activePin) {
   const closedDays = business.workHours?.closedDays || [];
 
   container.innerHTML = `
+    <div class="card" id="style-card">
+      <h3 style="margin:0 0 12px;font-size:16px;font-weight:800;">Site Görünümü ve Giriş</h3>
+      <div id="panel-style-editor"></div>
+    </div>
+
     <div class="card" id="wa-steps-card">
       <h3 style="margin:0 0 6px;font-size:16px;font-weight:800;">WhatsApp Yönlendirmesi</h3>
       <p class="muted small mb-2">Açık olan (1) adımda, düğmeye bastığınızda müşteriye gidecek hazır mesajla WhatsApp açılır; siz Gönder'e basarsınız. Kapalı (0) adımda yalnızca durum değişir, müşteriye bir şey gitmez.</p>
@@ -2026,7 +2033,14 @@ function renderPanelSettings(container, business, sector, activePin) {
     }
   }));
 
+  const hasStyle = renderStyleEditor(document.getElementById('panel-style-editor'), business, async patch => {
+    await saveBusinessSecure(activePin, { ...business, ...patch });
+    showToast('Kaydedildi, müşteri sayfasında geçerli.');
+  });
+  document.getElementById('style-card').hidden = !hasStyle;
+
   renderBrandingEditor(document.getElementById('panel-branding-editor'), getBranding(business, sector), {
+    music: hasFeature(business, 'music'),
     saveLabel: 'Görünüm ve Markayı Kaydet',
     onSave: async (newBranding) => {
       business.branding = newBranding;
@@ -2356,9 +2370,24 @@ function renderAdmin() {
               <button class="btn btn-danger btn-sm" data-del-biz="${b.id}">Sil</button>
             </div>
           </div>
+          <details class="feature-box">
+            <summary>Özel site özellikleri</summary>
+            <div data-features="${b.id}"></div>
+          </details>
         </div>
       `;
     }).join(''));
+
+    content.querySelectorAll('[data-features]').forEach(box => {
+      const biz = state.businesses.find(x => x.id === box.dataset.features);
+      renderFeatureSwitches(box, biz, async features => {
+        await refreshBusinesses(); // esnaf bu arada ayar değiştirdiyse üstüne yazma
+        const fresh = state.businesses.find(x => x.id === biz.id) || biz;
+        await saveBusinessSecure(state.adminPinSession, { ...fresh, features });
+        fresh.features = features;
+        showToast(`${biz.name}: kaydedildi`);
+      });
+    });
 
     const restoreTwoBtn = content.querySelector('#btn-restore-two-samples');
     if (restoreTwoBtn) {

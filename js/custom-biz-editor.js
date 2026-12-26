@@ -4,7 +4,7 @@ import { SECTORS } from './templates.js';
 import { escapeHtml, slugify, formatServiceDuration, formatServicePrice, serviceSlotMinutes, parseCoords, requestBrowserGPS, showToast } from './utils.js';
 import { getBranding, renderBrandingEditor } from './branding-ui.js';
 import { icon } from './icons.js';
-import { INTRO_KINDS, playIntro, resolveIntro } from './intro.js';
+import { renderFeatureSwitches, renderStyleEditor } from './site-style.js';
 
 const QUICK_FIELD_PRESETS = [
   { key: 'plate', label: 'Araç Plakası', placeholder: 'Örn: 34 ABC 123', required: true, uppercase: true },
@@ -201,7 +201,10 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
     pin: initialBusiness ? '' : String(crypto.getRandomValues(new Uint32Array(1))[0] % 900000 + 100000),
     active: initialBusiness ? initialBusiness.active !== false : true,
     showPrices: initialBusiness ? initialBusiness.showPrices !== false : true,
+    features: { ...initialBusiness?.features },
+    look: initialBusiness?.look || 'auto',
     intro: initialBusiness?.intro || 'auto',
+    introSound: initialBusiness?.introSound !== false,
     waSteps: initialBusiness?.waSteps || {},
     readyLabel: initialBusiness ? getReadyActionLabel(initialBusiness, initSec) : 'Hazır / Bilgi Ver (WP)',
     readyTemplate: initialBusiness?.readyTemplate || 'Merhaba {ad}, {isletme} olarak {islem} işleminiz tamamlandı / sizi bekliyoruz.',
@@ -245,7 +248,6 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
     if (container.querySelector('#fe-ready-label')) draft.readyLabel = val('fe-ready-label').trim() || 'Hazır (WP)';
     if (container.querySelector('#fe-ready-tpl')) draft.readyTemplate = val('fe-ready-tpl').trim();
     if (container.querySelector('#fe-show-prices')) draft.showPrices = container.querySelector('#fe-show-prices').checked;
-    if (container.querySelector('#fe-intro')) draft.intro = val('fe-intro');
     draft.branding = getBrandingState();
   }
 
@@ -436,16 +438,14 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
         <div style="border-top:1px solid var(--border);margin:18px 0;padding-top:16px;">
           <h4 style="margin:0 0 10px;font-size:14px;font-weight:800;">5. Logo, Banner & Müşteri Sayfası Arka Planı</h4>
           <div id="fe-branding-slot"></div>
-          <div class="field" style="margin-top:14px;">
-            <label for="fe-intro">Giriş Animasyonu</label>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <select id="fe-intro" class="select" style="flex:1;min-width:190px;">
-                ${Object.entries(INTRO_KINDS).map(([k, label]) => `<option value="${k}" ${draft.intro === k ? 'selected' : ''}>${label}</option>`).join('')}
-              </select>
-              <button type="button" id="fe-intro-play" class="btn btn-secondary btn-sm">Önizle</button>
-            </div>
-            <p class="small muted" style="margin:6px 0 0;">Müşteri sayfayı günün ilk açışında dükkanın kapısını görür; dokununca kapı açılır ve içeri girer (yaklaşık 2 saniye).</p>
-          </div>
+        </div>
+
+        <!-- 6. ÖZEL SİTE -->
+        <div style="border-top:1px solid var(--border);margin:18px 0;padding-top:16px;">
+          <h4 style="margin:0 0 4px;font-size:14px;font-weight:800;">6. Özel Site Özellikleri</h4>
+          <p class="muted small" style="margin:0 0 8px;">1 olanları esnaf kendi panelinden ayarlayabilir; 0 olanlar sayfada da esnaf panelinde de görünmez.</p>
+          <div id="fe-features-slot" class="mb-2"></div>
+          <div id="fe-style-slot"></div>
         </div>
 
         <button type="button" id="fe-save-all" class="btn btn-dark btn-lg btn-block" style="margin-top:14px;">
@@ -461,12 +461,11 @@ export function renderFullBusinessEditor(container, { initialBusiness = null, ex
       }
     });
 
-    container.querySelector('#fe-intro-play').addEventListener('click', () => {
-      syncTopInputs();
-      const kind = resolveIntro(draft);
-      if (kind === 'none') return showToast('Bu işletmede giriş animasyonu kapalı.', 'error');
-      playIntro(draft, kind);
-    });
+    // Burada yalnızca taslak değişir; kayıt en alttaki düğmeyle yapılır
+    const apply = async patch => { syncTopInputs(); Object.assign(draft, patch); };
+    const drawStyle = () => renderStyleEditor(container.querySelector('#fe-style-slot'), draft, apply);
+    renderFeatureSwitches(container.querySelector('#fe-features-slot'), draft, async features => { await apply({ features }); drawStyle(); });
+    drawStyle();
 
     const cancelBtn = container.querySelector('#fe-cancel');
     if (cancelBtn && onCancel) cancelBtn.addEventListener('click', onCancel);

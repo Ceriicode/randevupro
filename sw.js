@@ -1,5 +1,5 @@
 // RandevuPro PWA Service Worker v3 (Network-First, Offline Fallback)
-const CACHE_NAME = 'randevupro-v3.0.2';
+const CACHE_NAME = 'randevupro-v3.0.3';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -9,6 +9,7 @@ const CORE_ASSETS = [
   './js/icons.js',
   './js/effects.js',
   './js/intro.js',
+  './js/site-style.js',
   './js/notify.js',
   './js/music-player.js',
   './js/branding-ui.js',
@@ -37,7 +38,7 @@ self.addEventListener('activate', event => {
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
+  if (url.origin !== self.location.origin || url.pathname.endsWith('.mp4')) return; // video parça parça iner
 
   event.respondWith(
     fetch(event.request)

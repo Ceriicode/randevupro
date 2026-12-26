@@ -1,5 +1,6 @@
 // Marka, Logo, Kapak Banner ve Müşteri Sayfası Arka Plan / Tema Editörü
 import { escapeHtml, compressImageFile, showToast } from './utils.js';
+import { applyLook, clearLook } from './site-style.js';
 
 export const ACCENT_SWATCHES = [
   { name: 'Sanayi Turuncu', color: '#ea580c' },
@@ -25,6 +26,7 @@ export function getBranding(business, sector) {
 }
 
 export function resetBodyBranding() {
+  clearLook();
   document.body.classList.remove('theme-dark', 'theme-light', 'theme-warm', 'has-bg-image');
   document.body.style.backgroundColor = '';
   document.body.style.backgroundImage = '';
@@ -51,12 +53,13 @@ export function applyBusinessBranding(business, sector) {
     document.body.style.backgroundImage = `linear-gradient(rgba(12,13,16,0.42), rgba(12,13,16,0.58)), url("${br.bgImage}")`;
   }
   // Varsayılan ('light' veya boş): Editorial Studio (#F7F6F3) açık tema aktif!
+  applyLook(business);
 }
 
 /**
  * Hem Süper Admin'de hem Esnaf Paneli'nde çalışan ortak Marka & Görünüm Editörü
  */
-export function renderBrandingEditor(container, initialBranding, { onSave, saveLabel = 'Görünümü Kaydet' } = {}) {
+export function renderBrandingEditor(container, initialBranding, { onSave, saveLabel = 'Görünümü Kaydet', music = true } = {}) {
   const draft = { ...initialBranding };
 
   function draw() {
@@ -154,7 +157,7 @@ export function renderBrandingEditor(container, initialBranding, { onSave, saveL
       </div>
 
       <!-- ARKA PLAN MÜZİĞİ (MP3) -->
-      <div class="media-upload-box mb-2" style="background:#fff;">
+      <div class="media-upload-box mb-2" style="background:#fff;" ${music ? '' : 'hidden'}>
         <strong style="font-size:13px;">Site Arka Plan Müziği (MP3 — Opsiyonel)</strong>
         <span class="muted small">Müşteri randevu sayfasının sol altında şık mini müzik çalar çıkar. MP3 dosyası seçebilir (maks. 1,5 MB) veya doğrudan MP3 linki yapıştırabilirsin.</span>
         <div class="form-row">

@@ -424,6 +424,15 @@ export function showToast(message, type = 'success') {
 }
 
 /** İşletmenin müşteriyi WhatsApp'tan bilgilendirebileceği adımlar; business.waSteps[key] === false ise kapalı. */
+// Yöneticinin dükkan bazında açıp kapattığı özellikler; kayıt yoksa açık sayılır
+export const FEATURES = [
+  { key: 'look', label: 'İşe özel görünüm', desc: 'Sektöre göre fotoğraf, yazı tipi ve renkler.' },
+  { key: 'intro', label: 'Giriş animasyonu', desc: 'Makas, köpük, kepenk, kapı gibi açılış.' },
+  { key: 'sound', label: 'Giriş sesi', desc: 'Animasyonla birlikte çalan kısa ses.' },
+  { key: 'music', label: 'Arka plan müziği', desc: 'Dükkanın yüklediği MP3 çalar.' }
+];
+export const hasFeature = (business, key) => business?.features?.[key] !== false;
+
 export const WA_STEPS = [
   { key: 'confirmed', label: 'Onaylandı', desc: 'Randevuyu onayladığınızda veya telefonla gelen randevuyu eklediğinizde' },
   { key: 'in_progress', label: 'İşleme alındı / Hazırlanıyor', desc: 'İşe başladığınızda' },
